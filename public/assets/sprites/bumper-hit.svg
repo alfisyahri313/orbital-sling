@@ -1,0 +1,55 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="96" height="96" viewBox="0 0 96 96" fill="none">
+  <defs>
+    <radialGradient id="bumpHitAura" cx="50%" cy="50%" r="50%">
+      <stop offset="0%" stop-color="#ffffff" stop-opacity="0.85" />
+      <stop offset="45%" stop-color="#ff3cac" stop-opacity="0.58" />
+      <stop offset="80%" stop-color="#ff3cac" stop-opacity="0.2" />
+      <stop offset="100%" stop-color="#ff3cac" stop-opacity="0" />
+    </radialGradient>
+    <radialGradient id="bumpHitDisc" cx="50%" cy="50%" r="55%">
+      <stop offset="0%" stop-color="#ffffff" />
+      <stop offset="38%" stop-color="#ff99dc" />
+      <stop offset="78%" stop-color="#ff3cac" />
+      <stop offset="100%" stop-color="#c026d3" />
+    </radialGradient>
+  </defs>
+
+  <!-- Intense kinetic impact corona -->
+  <circle cx="48" cy="48" r="47" fill="url(#bumpHitAura)" />
+
+  <!-- Outer shockwave ring -->
+  <circle cx="48" cy="48" r="43" stroke="#ffffff" stroke-width="2" opacity="0.7" />
+
+  <!-- 8 radial energy discharge flares -->
+  <g stroke="#ffffff" stroke-width="2.4" stroke-linecap="round">
+    <line x1="48" y1="4" x2="48" y2="12" />
+    <line x1="48" y1="84" x2="48" y2="92" />
+    <line x1="4" y1="48" x2="12" y2="48" />
+    <line x1="84" y1="48" x2="92" y2="48" />
+    <line x1="17" y1="17" x2="23" y2="23" />
+    <line x1="73" y1="73" x2="79" y2="79" />
+    <line x1="79" y1="17" x2="73" y2="23" />
+    <line x1="23" y1="73" x2="17" y2="79" />
+  </g>
+
+  <!-- Energized white/magenta bumper body -->
+  <circle cx="48" cy="48" r="36.5" fill="url(#bumpHitDisc)" stroke="#ffffff" stroke-width="4" />
+
+  <!-- Hot inner impact ribs -->
+  <circle cx="48" cy="48" r="29" stroke="#ffffff" stroke-width="2" stroke-dasharray="14 6" opacity="0.9" />
+
+  <!-- Blazing electric gold/white inner ring -->
+  <circle cx="48" cy="48" r="21.5" fill="#ff3cac" fill-opacity="0.35" stroke="#fff3c4" stroke-width="3.2" />
+
+  <!-- High-energy cardinal chevrons -->
+  <g fill="#ffffff">
+    <polygon points="48,28 52,34 44,34" />
+    <polygon points="48,68 52,62 44,62" />
+    <polygon points="28,48 34,52 34,44" />
+    <polygon points="68,48 62,52 62,44" />
+  </g>
+
+  <!-- White-hot impact core -->
+  <circle cx="48" cy="48" r="13" fill="#ffd166" opacity="0.7" />
+  <circle cx="48" cy="48" r="9.5" fill="#ffffff" />
+</svg>

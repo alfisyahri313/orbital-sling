@@ -1,0 +1,44 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="32" height="32" viewBox="0 0 32 32" fill="none">
+  <defs>
+    <radialGradient id="spikeAura" cx="50%" cy="62%" r="48%">
+      <stop offset="0%" stop-color="#ff3b5c" stop-opacity="0.58" />
+      <stop offset="65%" stop-color="#ff3b5c" stop-opacity="0.16" />
+      <stop offset="100%" stop-color="#ff3b5c" stop-opacity="0" />
+    </radialGradient>
+    <linearGradient id="spikeLeft" x1="16" y1="3" x2="5" y2="30" gradientUnits="userSpaceOnUse">
+      <stop offset="0%" stop-color="#ff99ad" />
+      <stop offset="45%" stop-color="#ff3b5c" />
+      <stop offset="100%" stop-color="#9f1239" />
+    </linearGradient>
+    <linearGradient id="spikeRight" x1="16" y1="3" x2="27" y2="30" gradientUnits="userSpaceOnUse">
+      <stop offset="0%" stop-color="#ff3b5c" />
+      <stop offset="55%" stop-color="#be123c" />
+      <stop offset="100%" stop-color="#4c0519" />
+    </linearGradient>
+    <linearGradient id="spikeCore" x1="16" y1="3" x2="16" y2="29" gradientUnits="userSpaceOnUse">
+      <stop offset="0%" stop-color="#ffffff" />
+      <stop offset="55%" stop-color="#ff99ad" />
+      <stop offset="100%" stop-color="#ff3b5c" stop-opacity="0.2" />
+    </linearGradient>
+  </defs>
+
+  <!-- Crimson warning glow -->
+  <ellipse cx="16" cy="20" rx="14" ry="12" fill="url(#spikeAura)" />
+
+  <!-- Outer laser bloom silhouette pointing upward (-Y) -->
+  <polygon points="16,2.5 29,30 3,30" fill="none" stroke="#ff3b5c" stroke-width="3.2" stroke-linejoin="miter" opacity="0.34" />
+
+  <!-- Razor-sharp geometric laser-spike tooth facets -->
+  <polygon points="16,3.5 16,30 4,30" fill="url(#spikeLeft)" />
+  <polygon points="16,3.5 28,30 16,30" fill="url(#spikeRight)" />
+
+  <!-- Armored obsidian emitter base -->
+  <polygon points="2,30 7,25.5 25,25.5 30,30" fill="#2b0815" stroke="#ff6b85" stroke-width="1.2" />
+
+  <!-- Glowing outer laser bevel -->
+  <polyline points="4.5,29 16,3.5 27.5,29" fill="none" stroke="#ff8fa3" stroke-width="1.4" stroke-linejoin="miter" />
+
+  <!-- White-hot central plasma spine -->
+  <line x1="16" y1="4.5" x2="16" y2="27" stroke="url(#spikeCore)" stroke-width="1.8" stroke-linecap="round" />
+  <circle cx="16" cy="4" r="1.4" fill="#ffffff" />
+</svg>

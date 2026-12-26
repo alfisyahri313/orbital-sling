@@ -1,0 +1,241 @@
+{
+  "game": "ORBITAL SLING",
+  "style": "Joyful Cosmic Nu-Disco / Arcade Synth-Pop (silky sine/triangle chimes, bouncy pinball SFX, zero harsh sawtooth/square buzz)",
+  "engine": "procedural-webaudio",
+  "externalAudioFiles": [],
+  "modules": {
+    "sfx": "src/audio/synth.ts",
+    "bgm": "src/audio/music.ts"
+  },
+  "masterBus": {
+    "sfx": {
+      "masterGain": 0.85,
+      "compressor": {
+        "thresholdDb": -14,
+        "kneeDb": 18,
+        "ratio": 8,
+        "attackSec": 0.003,
+        "releaseSec": 0.14
+      }
+    },
+    "bgm": {
+      "masterGain": 0.2,
+      "compressor": {
+        "thresholdDb": -16,
+        "kneeDb": 16,
+        "ratio": 5,
+        "attackSec": 0.005,
+        "releaseSec": 0.16
+      }
+    }
+  },
+  "sfxCues": [
+    {
+      "id": "tether_hum",
+      "method": "updateTetherHum(active, normalizedSpin, reeling)",
+      "category": "continuous",
+      "description": "Soft warm crystalline sine/triangle perfect-fifth pad (<=0.022 gain, zero buzz) plus delicate rhythmic D-major pentatonic sparkle ticks when reeling in.",
+      "layers": ["sine-root-pad", "triangle-fifth-pad", "soft-lowpass", "reeling-bell-ticks"]
+    },
+    {
+      "id": "latch_standard",
+      "method": "playLatch('standard')",
+      "category": "kinetic",
+      "description": "Crisp magnetic bell-pop with warm sine chirp and FM marimba ping.",
+      "layers": ["sine-pop", "fm-bell-ping"]
+    },
+    {
+      "id": "latch_capacitor",
+      "method": "playLatch('capacitor')",
+      "category": "kinetic",
+      "description": "Sparkling D-major fifth bell lock with airy shimmer.",
+      "layers": ["fm-bell-root", "fm-bell-fifth", "highpass-shimmer"]
+    },
+    {
+      "id": "latch_elastic",
+      "method": "playLatch('elastic')",
+      "category": "kinetic",
+      "description": "Playful rubbery pure-sine and soft-triangle BOING pitch bounce.",
+      "layers": ["sine-boing-bend", "triangle-octave-body"]
+    },
+    {
+      "id": "release_apex",
+      "method": "playRelease(true)",
+      "category": "kinetic",
+      "description": "Silky airy whoosh, warm round launch sub pop, and uplifting D-major bell chord arpeggio.",
+      "layers": ["bandpass-air-whoosh", "round-sub-pop", "d-major-bell-strum"]
+    },
+    {
+      "id": "release_normal",
+      "method": "playRelease(false)",
+      "category": "kinetic",
+      "description": "Soft breezy tether release glide with delicate air puff.",
+      "layers": ["sine-glide", "bandpass-air-puff"]
+    },
+    {
+      "id": "shard_pickup",
+      "method": "playShard(combo)",
+      "category": "pickup",
+      "description": "Bright joyful D-major pentatonic (D5-A6) crystal/marimba FM chimes with progressive octave (3+), fifth + glitter (5+), and prism sparkle (8+).",
+      "layers": ["fm-marimba-core", "triangle-body", "octave-bell-shimmer", "fifth-sparkle", "highpass-glitter"]
+    },
+    {
+      "id": "bumper_hit",
+      "method": "playBumper()",
+      "category": "impact",
+      "description": "Classic fun arcade pinball BOING-DING with bouncy sine bend, round sub punch, and bright bell ding.",
+      "layers": ["round-sub-pop", "pinball-sine-boing", "fm-pinball-ding", "triangle-shimmer"]
+    },
+    {
+      "id": "wall_bounce_safe",
+      "method": "playWallBounce(false)",
+      "category": "impact",
+      "description": "Soft rubbery sine wall thump with gentle triangle tap.",
+      "layers": ["sine-thump", "triangle-tap"]
+    },
+    {
+      "id": "wall_bounce_hazard",
+      "method": "playWallBounce(true)",
+      "category": "damage",
+      "description": "Clean musical shield-drop sweep using lowpassed triangle/sine dip and muffled air thud (zero harsh buzz).",
+      "layers": ["lowpass-triangle-dip", "sine-drop", "bandpass-thud"]
+    },
+    {
+      "id": "radial_pulse",
+      "method": "playPulse()",
+      "category": "ability",
+      "description": "Warm cosmic sonar/EMP ring sweep with soft airy whoosh.",
+      "layers": ["sine-sonar-drop", "triangle-sub-drop", "bandpass-air-swoosh"]
+    },
+    {
+      "id": "capacitor_burst",
+      "method": "playCapacitorBurst()",
+      "category": "ability",
+      "description": "Joyful overcharged plasma bloom with round sub punch, rising triangle sweep, and D-major bell burst.",
+      "layers": ["round-sub-punch", "lowpass-triangle-surge", "d-major-bell-bloom", "bandpass-air-rush"]
+    },
+    {
+      "id": "drone_death",
+      "method": "playDeath()",
+      "category": "state",
+      "description": "Musical arcade power-down cascade with descending lowpass triangle notes and warm whoosh.",
+      "layers": ["descending-triangle-cascade", "sine-sub-drop", "lowpass-air-whoosh"]
+    },
+    {
+      "id": "stage_clear",
+      "method": "playClear()",
+      "category": "state",
+      "description": "Joyful D-major arcade victory bell run landing on a shimmering D-major triumph chord.",
+      "layers": ["d-major-bell-run", "triumph-bell-chord", "highpass-glitter-bloom"]
+    },
+    {
+      "id": "ui_click",
+      "method": "playUiClick()",
+      "category": "ui",
+      "description": "Crisp playful UI bubble-pop blip.",
+      "layers": ["sine-bubble-blip", "fm-bell-tick"]
+    },
+    {
+      "id": "rail_grind",
+      "method": "updateRailGrind(active, speedNorm, overclocked)",
+      "category": "continuous",
+      "description": "Sonic/pinball speed-strip feel: soft airy magnetic wind whoosh plus rhythmic ascending D-major pentatonic sparkle chimes (extra octave sparkle when overclocked, zero buzz).",
+      "layers": ["bandpass-magnetic-air", "ascending-pentatonic-bells", "overclock-octave-sparkle"]
+    },
+    {
+      "id": "rail_start",
+      "method": "playRailStart()",
+      "category": "kinetic",
+      "description": "Punchy fun magnetic rail lock-on pop and twin bell snap.",
+      "layers": ["sine-lock-pop", "fm-bell-snap", "highpass-air-click"]
+    },
+    {
+      "id": "rail_launch",
+      "method": "playRailLaunch(overclocked)",
+      "category": "kinetic",
+      "description": "Silky air-turbine whoosh and uplifting D-major chord burst expanding to a 6-note sparkling arpeggio when overclocked.",
+      "layers": ["round-launch-kick", "lowpass-triangle-whoosh", "bandpass-air-turbine", "d-major-bell-burst", "overclock-glitter-tail"]
+    },
+    {
+      "id": "boost_ring",
+      "method": "playBoostRing()",
+      "category": "kinetic",
+      "description": "Euphoric sci-fi ring-chime sweep with rising sine glide, D-major triad bells, and silky air rush.",
+      "layers": ["sine-hyper-glide", "d-major-triad-bells", "bandpass-air-rush"]
+    },
+    {
+      "id": "prism_shatter",
+      "method": "playPrismShatter(sliced)",
+      "category": "impact",
+      "description": "Crisp glassy crystalline chime burst and warm round sub thump, adding a silky plasma-harp shimmer when tether-sliced.",
+      "layers": ["round-sub-thump", "glassy-fm-bell-shards", "highpass-crystal-glitter", "sine-triangle-slice-shimmer"]
+    }
+  ],
+  "bgm": {
+    "className": "ReactiveMusicEngine",
+    "bpm": 124,
+    "key": "D major",
+    "timeSignature": "4/4",
+    "phraseBars": 4,
+    "chordProgression": ["D", "A", "Bm7", "Gmaj7"],
+    "waveforms": ["sine", "triangle", "filtered-noise"],
+    "scheduler": {
+      "stepResolution": "16th",
+      "stepDurationSec": 0.12096774,
+      "lookaheadMs": 25,
+      "scheduleAheadSec": 0.12
+    },
+    "layers": [
+      {
+        "id": "epiano_chords",
+        "waveform": "sine + triangle tine",
+        "role": "Sunny syncopated electric-piano/marimba chord stabs (gentle downbeat pad when idle)",
+        "activationThreshold": 0.0
+      },
+      {
+        "id": "nu_disco_bass",
+        "waveform": "sine + lowpass triangle",
+        "role": "Round plucky nu-disco octave groove bassline",
+        "activationThreshold": 0.0
+      },
+      {
+        "id": "sparkle_bell_arp",
+        "waveform": "sine-to-sine FM bell",
+        "role": "Cheerful sparkly D-major bell arpeggios expanding with speed and combo octave accents",
+        "activationThreshold": 0.14
+      },
+      {
+        "id": "soft_kick",
+        "waveform": "sine pitch-drop",
+        "role": "Soft tight four-on-the-floor 124 BPM disco kick during active flight",
+        "activationThreshold": 0.24
+      },
+      {
+        "id": "airy_hihat",
+        "waveform": "highpass noise",
+        "role": "Crisp airy offbeat hi-hats and light 16th shaker shimmer",
+        "activationThreshold": 0.18
+      },
+      {
+        "id": "soft_clap",
+        "waveform": "bandpass noise + sine rim",
+        "role": "Bouncy soft clap/woodblock accent on beats 2 & 4 at higher speed and combo",
+        "activationThreshold": 0.38
+      }
+    ],
+    "intensityParameters": {
+      "speedNorm": {
+        "range": [0, 1],
+        "effect": "Opens master/bass filters, unlocks syncopated 16th bass pops, fuller bell arp phrases, and shaker groove"
+      },
+      "combo": {
+        "range": [0, 10],
+        "effect": "Lifts energy curve, unlocks accented bell steps (4+), high-octave bell sparkles (5+), and bouncy clap lift"
+      },
+      "active": {
+        "type": "boolean",
+        "effect": "When false (ready/clear screen), plays a cozy warm Rhodes + soft bell pulse at 1200 Hz cutoff; opens immediately on launch"
+      }
+    }
+  }
+}

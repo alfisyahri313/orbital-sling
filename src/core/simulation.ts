@@ -1,0 +1,1153 @@
+import {
+  add,
+  clamp,
+  closestPointOnSegment,
+  cross,
+  dist,
+  dot,
+  len,
+  lerp,
+  normalize,
+  raycastCircle,
+  raycastSegment,
+  reflect,
+  scale,
+  sub,
+  type RayHit,
+  type Vec2,
+} from './math';
+import {
+  DEFAULT_TUNING,
+  type ArenaDefinition,
+  type BoostRing,
+  type Bumper,
+  type DroneState,
+  type FloatingText,
+  type GuideChevron,
+  type Hub,
+  type InputState,
+  type MagRail,
+  type Particle,
+  type PhaseStatus,
+  type PrismTarget,
+  type PulseRing,
+  type Shard,
+  type SightlinePreview,
+  type SimulationCallbacks,
+  type TuningConfig,
+  type WallSegment,
+} from './types';
+
+export const FIXED_DT = 1 / 120;
+
+export class GameSimulation {
+  public arena!: ArenaDefinition;
+  public tuning: TuningConfig = { ...DEFAULT_TUNING };
+  public status: PhaseStatus = 'ready';
+
+  public drone!: DroneState;
+  public hubs: Hub[] = [];
+  public walls: WallSegment[] = [];
+  public bumpers: Bumper[] = [];
+  public magRails: MagRail[] = [];
+  public boostRings: BoostRing[] = [];
+  public prisms: PrismTarget[] = [];
+  public shards: Shard[] = [];
+  public guides: GuideChevron[] = [];
+
+  public particles: Particle[] = [];
+  public rings: PulseRing[] = [];
+  public texts: FloatingText[] = [];
+
+  public score = 0;
+  public elapsedSec = 0;
+  public combo = 0;
+  public maxCombo = 0;
+  public comboTimer = 0;
+  public damageTaken = 0;
+
+  public nearestHubId: string | null = null;
+  public sightline: SightlinePreview | null = null;
+  public launchAimAngle = 0;
+
+  public camera = {
+    x: 0,
+    y: 0,
+    zoom: 1,
+    shake: 0,
+  };
+
+  public hitStopTimer = 0;
+  public respawnTimer = 0;
+  public simTime = 0;
+
+  private prevPrimaryHeld = false;
+  private callbacks: SimulationCallbacks;
+
+  constructor(arena: ArenaDefinition, callbacks: SimulationCallbacks = {}) {
+    this.callbacks = callbacks;
+    this.loadArena(arena);
+  }
+
+  public loadArena(arena: ArenaDefinition): void {
+    this.arena = arena;
+    this.hubs = arena.hubs.map((h) => ({ ...h, pos: { ...h.pos }, charge: 0, pulseAnim: 0 }));
+    this.walls = arena.walls.map((w) => ({ ...w, a: { ...w.a }, b: { ...w.b } }));
+    this.bumpers = arena.bumpers.map((b) => ({ ...b, pos: { ...b.pos }, hitFlash: 0 }));
+    this.magRails = (arena.magRails ?? []).map((r) => ({
+      ...r,
+      points: r.points.map((p) => ({ ...p })),
+    }));
+    this.boostRings = (arena.boostRings ?? []).map((r) => ({
+      ...r,
+      pos: { ...r.pos },
+      cooldown: 0,
+    }));
+    this.prisms = (arena.prisms ?? []).map((p) => ({
+      ...p,
+      pos: { ...p.pos },
+      destroyed: false,
+      hitFlash: 0,
+    }));
+    this.shards = arena.shards.map((s) => ({
+      ...s,
+      pos: { ...s.pos },
+      collected: false,
+      collectAnim: 0,
+    }));
+    this.guides = arena.guides.map((g) => ({ ...g, pos: { ...g.pos } }));
+
+    this.particles = [];
+    this.rings = [];
+    this.texts = [];
+
+    this.score = 0;
+    this.elapsedSec = 0;
+    this.combo = 0;
+    this.maxCombo = 0;
+    this.comboTimer = 0;
+    this.damageTaken = 0;
+    this.hitStopTimer = 0;
+    this.respawnTimer = 0;
+    this.status = 'ready';
+    this.launchAimAngle = arena.spawnAngle;
+    this.prevPrimaryHeld = false;
+
+    this.drone = {
+      pos: { ...arena.spawn },
+      vel: { x: 0, y: 0 },
+      radius: 11,
+      shield: 100,
+      maxShield: 100,
+      invulnTimer: 0,
+      surgeTimer: 0,
+      pulseCooldown: 0,
+      pulseMaxCooldown: 1.15,
+      tether: null,
+      railRide: null,
+      railCooldown: 0,
+      trail: [],
+      alive: true,
+    };
+
+    this.camera.x = arena.spawn.x;
+    this.camera.y = arena.spawn.y;
+    this.camera.zoom = 0.85;
+    this.camera.shake = 0;
+
+    this.updateNearestHub();
+    this.updateSightline();
+  }
+
+  public reset(): void {
+    this.loadArena(this.arena);
+  }
+
+  public remainingShards(): number {
+    let count = 0;
+    for (const s of this.shards) {
+      if (!s.collected) count++;
+    }
+    return count;
+  }
+
+  public remainingPrisms(): number {
+    let count = 0;
+    for (const p of this.prisms) {
+      if (!p.destroyed) count++;
+    }
+    return count;
+  }
+
+  public getTetherAngularSpeedNormalized(): number {
+    if (!this.drone.tether) return 0;
+    const speed = len(this.drone.vel);
+    const omega = speed / Math.max(this.drone.tether.radius, 30);
+    return clamp((omega - 2.0) / 14.0, 0, 1);
+  }
+
+  public getRailGrindNormalized(): number {
+    const ride = this.drone.railRide;
+    if (!ride) return 0;
+    const rail = this.magRails.find((r) => r.id === ride.railId);
+    const minS = this.tuning.minSpeed;
+    const maxS = (rail ? rail.boostSpeed : this.tuning.maxSpeed) * 1.28;
+    return clamp((ride.speed - minS) / Math.max(maxS - minS, 1), 0, 1);
+  }
+
+  public step(dt: number, input: InputState): void {
+    this.simTime += dt;
+
+    // Update purely visual fx even during hit-stop
+    this.updateParticles(dt);
+    this.updateRings(dt);
+    this.updateTexts(dt);
+
+    if (this.hitStopTimer > 0) {
+      this.hitStopTimer = Math.max(0, this.hitStopTimer - dt);
+      this.camera.shake = Math.max(0, this.camera.shake - dt * 28);
+      return;
+    }
+
+    const primaryJustPressed = input.primaryHeld && !this.prevPrimaryHeld;
+    const primaryJustReleased = !input.primaryHeld && this.prevPrimaryHeld;
+    this.prevPrimaryHeld = input.primaryHeld;
+
+    if (this.status === 'ready') {
+      if (input.hasMouseMoved) {
+        const dx = input.mouseWorld.x - this.drone.pos.x;
+        const dy = input.mouseWorld.y - this.drone.pos.y;
+        if (dx * dx + dy * dy > 16) {
+          this.launchAimAngle = Math.atan2(dy, dx);
+        }
+      }
+      if (primaryJustPressed) {
+        this.launchDrone();
+      }
+      this.updateCamera(dt);
+      this.updateSightline();
+      return;
+    }
+
+    if (this.status === 'respawning') {
+      this.respawnTimer -= dt;
+      this.updateCamera(dt);
+      if (this.respawnTimer <= 0) {
+        this.reset();
+      }
+      return;
+    }
+
+    if (this.status === 'cleared') {
+      // Slow gentle coast on clear
+      this.drone.pos.x += this.drone.vel.x * dt * 0.25;
+      this.drone.pos.y += this.drone.vel.y * dt * 0.25;
+      this.drone.vel.x *= 0.985;
+      this.drone.vel.y *= 0.985;
+      this.updateTrail(dt);
+      this.updateCamera(dt);
+      return;
+    }
+
+    // Active gameplay
+    this.elapsedSec += dt;
+
+    if (this.drone.invulnTimer > 0) this.drone.invulnTimer = Math.max(0, this.drone.invulnTimer - dt);
+    if (this.drone.surgeTimer > 0) this.drone.surgeTimer = Math.max(0, this.drone.surgeTimer - dt);
+    if (this.drone.pulseCooldown > 0) this.drone.pulseCooldown = Math.max(0, this.drone.pulseCooldown - dt);
+    if (this.drone.railCooldown > 0) this.drone.railCooldown = Math.max(0, this.drone.railCooldown - dt);
+
+    if (this.combo > 0) {
+      this.comboTimer -= dt;
+      if (this.comboTimer <= 0) {
+        this.combo = 0;
+      }
+    }
+
+    for (const h of this.hubs) {
+      if (h.pulseAnim > 0) h.pulseAnim = Math.max(0, h.pulseAnim - dt * 2.5);
+      if (!this.drone.tether || this.drone.tether.hubId !== h.id) {
+        h.charge = Math.max(0, h.charge - dt * 0.35);
+      }
+    }
+    for (const b of this.bumpers) {
+      if (b.hitFlash > 0) b.hitFlash = Math.max(0, b.hitFlash - dt * 4.5);
+    }
+    for (const r of this.boostRings) {
+      if (r.cooldown > 0) r.cooldown = Math.max(0, r.cooldown - dt);
+    }
+    for (const p of this.prisms) {
+      if (p.hitFlash > 0) p.hitFlash = Math.max(0, p.hitFlash - dt * 4.5);
+    }
+
+    // Handle secondary Kinetic Pulse while free-flying (not tethered and not grinding a rail)
+    if (input.secondaryJustPressed && !this.drone.tether && !this.drone.railRide && this.drone.pulseCooldown <= 0) {
+      this.triggerKineticPulse();
+    }
+
+    // Latch / release / Rail Tether-Snap logic
+    this.updateNearestHub();
+
+    if (this.drone.railRide) {
+      // Instant Tether-Snap off a Mag-Rail into an in-range hub on Primary press
+      if (primaryJustPressed && this.nearestHubId) {
+        this.drone.railRide = null;
+        this.drone.railCooldown = 0.25;
+        this.attachToHub(this.nearestHubId);
+      }
+    } else if (input.primaryHeld && !this.drone.tether && this.nearestHubId) {
+      this.attachToHub(this.nearestHubId);
+    } else if (primaryJustReleased && this.drone.tether) {
+      this.releaseTether();
+    }
+
+    // Integrate motion
+    if (this.drone.tether) {
+      this.stepTethered(dt, input.secondaryHeld);
+      this.resolveTetherPrismSlice();
+    } else if (this.drone.railRide) {
+      this.stepRailRide(dt, input.secondaryHeld);
+    } else {
+      this.stepFreeFly(dt);
+      this.checkMagRailEntry();
+    }
+
+    // Collisions & collectibles
+    this.resolveBoostRings();
+    this.resolvePrisms();
+    if (!this.drone.railRide) {
+      this.resolveBumpers();
+      this.resolveWalls();
+    }
+    this.collectShards(dt);
+
+    // Check stage completion
+    if (this.remainingShards() === 0 && this.status === 'playing') {
+      this.status = 'cleared';
+      this.drone.tether = null;
+      this.drone.railRide = null;
+      this.spawnRing(this.drone.pos, 320, '#38e8ff', 0.55);
+      this.spawnBurst(this.drone.pos, 32, '#38e8ff', 420);
+      this.callbacks.onClear?.();
+    }
+
+    this.updateTrail(dt);
+    this.updateCamera(dt);
+    this.updateSightline();
+  }
+
+  private launchDrone(): void {
+    this.status = 'playing';
+    const speed = this.tuning.launchSpeed;
+    this.drone.vel = {
+      x: Math.cos(this.launchAimAngle) * speed,
+      y: Math.sin(this.launchAimAngle) * speed,
+    };
+    this.spawnRing(this.drone.pos, 90, '#38e8ff', 0.3);
+    this.spawnBurst(this.drone.pos, 16, '#38e8ff', 280);
+    this.callbacks.onRelease?.(false, speed);
+  }
+
+  private updateNearestHub(): void {
+    if (this.drone.tether) {
+      this.nearestHubId = this.drone.tether.hubId;
+      return;
+    }
+    let bestId: string | null = null;
+    let bestDist = Infinity;
+
+    for (const hub of this.hubs) {
+      const d = dist(this.drone.pos, hub.pos);
+      const effectiveRange = Math.max(hub.latchRadius, this.tuning.latchRange);
+      if (d <= effectiveRange && d < bestDist) {
+        bestDist = d;
+        bestId = hub.id;
+      }
+    }
+    this.nearestHubId = bestId;
+  }
+
+  private attachToHub(hubId: string): void {
+    const hub = this.hubs.find((h) => h.id === hubId);
+    if (!hub) return;
+
+    const toDrone = sub(this.drone.pos, hub.pos);
+    const currentRadius = Math.max(len(toDrone), this.tuning.minOrbitRadius);
+    const angle = Math.atan2(toDrone.y, toDrone.x);
+
+    // Determine smooth orbit direction from cross product of radius and velocity
+    const c = cross(toDrone, this.drone.vel);
+    const angularDir: 1 | -1 = c >= 0 ? 1 : -1;
+
+    // Ensure healthy orbital speed on latch
+    const currentSpeed = clamp(len(this.drone.vel), this.tuning.minSpeed * 1.1, this.tuning.surgeSpeed);
+    const tangent = {
+      x: -Math.sin(angle) * angularDir,
+      y: Math.cos(angle) * angularDir,
+    };
+    this.drone.vel = scale(tangent, currentSpeed);
+
+    this.drone.tether = {
+      hubId: hub.id,
+      angle,
+      radius: currentRadius,
+      angularDir,
+      orbitAccumRad: 0,
+      apexReady: false,
+      reeling: false,
+      elasticStretch: 0,
+    };
+
+    hub.pulseAnim = 1;
+    this.spawnRing(hub.pos, hub.radius + 36, this.getHubColor(hub.type), 0.24);
+    this.callbacks.onLatch?.(hub.type);
+  }
+
+  private stepTethered(dt: number, secondaryHeld: boolean): void {
+    const tether = this.drone.tether;
+    if (!tether) return;
+    const hub = this.hubs.find((h) => h.id === tether.hubId);
+    if (!hub) {
+      this.drone.tether = null;
+      return;
+    }
+
+    let speed = len(this.drone.vel);
+    tether.reeling = secondaryHeld;
+
+    if (hub.type === 'elastic') {
+      // Elastic hub: pulls drone inward like a rubber slingshot while spinning up faster
+      tether.elasticStretch = clamp(tether.elasticStretch + dt * 1.6, 0, 1);
+      const targetR = this.tuning.minOrbitRadius + 24;
+      tether.radius = lerp(tether.radius, targetR, dt * 3.8);
+      speed = Math.min(this.tuning.surgeSpeed * 0.96, speed + 310 * dt);
+    } else {
+      // Gentle pull inward if latched at extreme outer edge
+      const softOuter = hub.latchRadius * 0.85;
+      if (tether.radius > softOuter) {
+        tether.radius = Math.max(softOuter, tether.radius - 130 * dt);
+      }
+
+      // Secondary input = REEL-IN (conservation of angular momentum!)
+      if (secondaryHeld) {
+        const prevR = tether.radius;
+        tether.radius = Math.max(this.tuning.minOrbitRadius, tether.radius - this.tuning.reelRate * dt);
+        const shrunk = prevR - tether.radius;
+        // Boost speed as tether pulls tighter + steady tension gain at min radius
+        speed += (shrunk * 2.4 + this.tuning.reelAccel * dt);
+        speed = Math.min(this.tuning.surgeSpeed * 0.95, speed);
+        if (Math.random() < 0.35) {
+          this.spawnBurst(this.drone.pos, 1, '#ffd166', 90);
+        }
+      } else {
+        // Gentle orbital momentum sustenance
+        const targetCruise = Math.max(speed, this.tuning.minSpeed * 1.35);
+        speed = lerp(speed, Math.min(targetCruise, this.tuning.maxSpeed), dt * 1.2);
+      }
+    }
+
+    const omega = speed / Math.max(tether.radius, this.tuning.minOrbitRadius);
+    const dAngle = omega * dt;
+    tether.angle += dAngle * tether.angularDir;
+    tether.orbitAccumRad += dAngle;
+
+    // Apex release window unlocks once threshold arc is orbited or strong reel-in tension built
+    const apexRad = (this.tuning.apexThresholdDeg * Math.PI) / 180;
+    if (!tether.apexReady && (tether.orbitAccumRad >= apexRad || (secondaryHeld && tether.radius <= this.tuning.minOrbitRadius + 14))) {
+      tether.apexReady = true;
+      this.spawnRing(this.drone.pos, 46, '#ffd166', 0.2);
+    }
+
+    // Capacitor Hub: 1 full orbit (2*PI) discharges EMP & grants instant surge!
+    if (hub.type === 'capacitor') {
+      hub.charge = clamp(tether.orbitAccumRad / (Math.PI * 1.85), 0, 1);
+      if (hub.charge >= 1) {
+        hub.charge = 0;
+        tether.orbitAccumRad = 0;
+        this.drone.surgeTimer = Math.max(this.drone.surgeTimer, 1.35);
+        this.drone.shield = Math.min(this.drone.maxShield, this.drone.shield + 15);
+        speed = this.tuning.surgeSpeed;
+        this.camera.shake = Math.max(this.camera.shake, 9);
+        this.hitStopTimer = 0.03;
+        this.spawnRing(hub.pos, 320, '#ffd166', 0.42);
+        this.spawnBurst(hub.pos, 26, '#ffd166', 380);
+        this.spawnText(hub.pos, 'CAPACITOR OVERCHARGE!', '#ffd166', 1.15);
+        this.score += 150;
+        this.vacuumShards(hub.pos, 340);
+        this.callbacks.onCapacitorBurst?.();
+      }
+    }
+
+    // Update drone position and exact tangential velocity
+    this.drone.pos.x = hub.pos.x + Math.cos(tether.angle) * tether.radius;
+    this.drone.pos.y = hub.pos.y + Math.sin(tether.angle) * tether.radius;
+
+    const tangent = {
+      x: -Math.sin(tether.angle) * tether.angularDir,
+      y: Math.cos(tether.angle) * tether.angularDir,
+    };
+    this.drone.vel = scale(tangent, speed);
+  }
+
+  private releaseTether(): void {
+    const tether = this.drone.tether;
+    if (!tether) return;
+    const hub = this.hubs.find((h) => h.id === tether.hubId);
+    const isApex = tether.apexReady || (hub?.type === 'elastic' && tether.elasticStretch > 0.35);
+
+    let speed = len(this.drone.vel);
+    const dir = normalize(this.drone.vel);
+
+    if (isApex) {
+      const mult = hub?.type === 'elastic' ? this.tuning.apexBoostMult * 1.12 : this.tuning.apexBoostMult;
+      speed = clamp(speed * mult, this.tuning.launchSpeed * 1.25, this.tuning.surgeSpeed);
+      this.drone.surgeTimer = Math.max(this.drone.surgeTimer, 0.95);
+      this.camera.shake = Math.max(this.camera.shake, 5.5);
+      this.spawnRing(this.drone.pos, 72, '#ffd166', 0.25);
+      this.spawnBurst(this.drone.pos, 14, '#ffd166', 300);
+      this.spawnText(
+        { x: this.drone.pos.x, y: this.drone.pos.y - 22 },
+        hub?.type === 'elastic' ? 'SLINGSHOT!' : 'APEX SURGE!',
+        '#ffd166',
+        0.95
+      );
+    } else {
+      speed = clamp(speed, this.tuning.minSpeed, this.tuning.maxSpeed);
+    }
+
+    this.drone.vel = scale(dir, speed);
+    this.drone.tether = null;
+    this.callbacks.onRelease?.(isApex, speed);
+  }
+
+  private triggerKineticPulse(): void {
+    this.drone.pulseCooldown = this.drone.pulseMaxCooldown;
+    const speed = len(this.drone.vel);
+    const dir = normalize(this.drone.vel);
+
+    // Stabilize low speed or grant micro-kick in flight direction
+    const boosted = clamp(Math.max(speed + 130, this.tuning.launchSpeed), this.tuning.minSpeed, this.tuning.maxSpeed);
+    this.drone.vel = scale(dir, boosted);
+
+    this.spawnRing(this.drone.pos, 230, '#38e8ff', 0.32);
+    this.spawnBurst(this.drone.pos, 14, '#38e8ff', 240);
+    this.camera.shake = Math.max(this.camera.shake, 3.5);
+    this.vacuumShards(this.drone.pos, 240);
+    this.callbacks.onPulse?.();
+  }
+
+  private vacuumShards(origin: Vec2, radius: number): void {
+    for (const s of this.shards) {
+      if (s.collected) continue;
+      const d = dist(origin, s.pos);
+      if (d <= radius) {
+        this.grantShard(s);
+      }
+    }
+  }
+
+  private stepFreeFly(dt: number): void {
+    let speed = len(this.drone.vel);
+    const dir = normalize(this.drone.vel);
+
+    // Smoothly bleed excess surge velocity back toward maxSpeed once surge ends
+    const upperCap = this.drone.surgeTimer > 0 ? this.tuning.surgeSpeed : this.tuning.maxSpeed;
+    if (speed > upperCap) {
+      speed = lerp(speed, upperCap, dt * 2.8);
+    } else if (speed < this.tuning.minSpeed) {
+      // Never allow sluggish dead-zone drift
+      speed = lerp(speed, this.tuning.minSpeed, dt * 5.0);
+    } else {
+      // Very slight space drag so momentum feels crisp
+      speed = Math.max(this.tuning.minSpeed, speed * (1 - 0.08 * dt));
+    }
+
+    this.drone.vel = scale(dir, speed);
+    this.drone.pos.x += this.drone.vel.x * dt;
+    this.drone.pos.y += this.drone.vel.y * dt;
+  }
+
+  private checkMagRailEntry(): void {
+    if (this.drone.railCooldown > 0 || this.drone.railRide || this.drone.tether) return;
+
+    let bestRail: MagRail | null = null;
+    let bestSegIndex = 0;
+    let bestT = 0;
+    let bestPoint: Vec2 = this.drone.pos;
+    let bestDistSq = Infinity;
+
+    for (const rail of this.magRails) {
+      if (rail.points.length < 2) continue;
+      const grabRadius = rail.width * 0.5 + this.drone.radius + 10;
+      const grabRadiusSq = grabRadius * grabRadius;
+
+      for (let i = 0; i < rail.points.length - 1; i++) {
+        const cp = closestPointOnSegment(this.drone.pos, rail.points[i], rail.points[i + 1]);
+        if (cp.distSq <= grabRadiusSq && cp.distSq < bestDistSq) {
+          bestDistSq = cp.distSq;
+          bestRail = rail;
+          bestSegIndex = i;
+          bestT = cp.t;
+          bestPoint = cp.point;
+        }
+      }
+    }
+
+    if (!bestRail) return;
+
+    const p0 = bestRail.points[bestSegIndex];
+    const p1 = bestRail.points[bestSegIndex + 1];
+    const segDir = normalize(sub(p1, p0));
+    const entrySpeed = clamp(
+      Math.max(len(this.drone.vel), this.tuning.launchSpeed * 1.05, bestRail.boostSpeed * 0.72),
+      this.tuning.minSpeed,
+      Math.max(this.tuning.surgeSpeed, bestRail.boostSpeed * 1.28)
+    );
+
+    this.drone.tether = null;
+    this.drone.pos = { ...bestPoint };
+    this.drone.vel = scale(segDir, entrySpeed);
+    this.drone.railRide = {
+      railId: bestRail.id,
+      segIndex: bestSegIndex,
+      t: bestT,
+      speed: entrySpeed,
+      overclocked: false,
+    };
+
+    const railColor = bestRail.color ?? '#38e8ff';
+    this.camera.shake = Math.max(this.camera.shake, 3.5);
+    this.spawnRing(this.drone.pos, 68, railColor, 0.24);
+    this.spawnBurst(this.drone.pos, 12, railColor, 240);
+    this.callbacks.onRailStart?.();
+  }
+
+  private stepRailRide(dt: number, secondaryHeld: boolean): void {
+    const ride = this.drone.railRide;
+    if (!ride) return;
+
+    const rail = this.magRails.find((r) => r.id === ride.railId);
+    if (!rail || rail.points.length < 2) {
+      this.drone.railRide = null;
+      return;
+    }
+
+    ride.overclocked = secondaryHeld;
+    const targetSpeed = secondaryHeld ? rail.boostSpeed * 1.28 : rail.boostSpeed;
+
+    if (ride.speed < targetSpeed) {
+      const accel = secondaryHeld ? 980 : 700;
+      ride.speed = Math.min(targetSpeed, ride.speed + accel * dt);
+    } else {
+      ride.speed = lerp(ride.speed, targetSpeed, 1 - Math.exp(-3.5 * dt));
+    }
+
+    if (secondaryHeld) {
+      this.vacuumShards(this.drone.pos, 170);
+      if (Math.random() < 0.65) {
+        this.spawnBurst(this.drone.pos, 2, '#ffd166', 185);
+      }
+    } else if (Math.random() < 0.25) {
+      this.spawnBurst(this.drone.pos, 1, rail.color ?? '#38e8ff', 130);
+    }
+
+    let remaining = ride.speed * dt;
+    let segIdx = ride.segIndex;
+    let t = ride.t;
+
+    while (remaining > 0 && segIdx < rail.points.length - 1) {
+      const a = rail.points[segIdx];
+      const b = rail.points[segIdx + 1];
+      const segLen = dist(a, b);
+      if (segLen < 1e-4) {
+        segIdx++;
+        t = 0;
+        continue;
+      }
+      const distLeft = (1 - t) * segLen;
+      if (remaining < distLeft) {
+        t += remaining / segLen;
+        remaining = 0;
+      } else {
+        remaining -= distLeft;
+        segIdx++;
+        t = 0;
+      }
+    }
+
+    if (segIdx >= rail.points.length - 1) {
+      // Launch off the end of the Mag-Rail along exit tangent
+      const lastIdx = rail.points.length - 1;
+      const exitDir = normalize(sub(rail.points[lastIdx], rail.points[lastIdx - 1]));
+      const wasOverclocked = ride.overclocked;
+      const exitBase = wasOverclocked ? rail.boostSpeed * 1.28 : rail.boostSpeed;
+      const exitSpeed = clamp(
+        Math.max(ride.speed, exitBase),
+        this.tuning.launchSpeed * 1.2,
+        this.tuning.surgeSpeed
+      );
+
+      this.drone.pos = add(rail.points[lastIdx], scale(exitDir, remaining));
+      this.drone.vel = scale(exitDir, exitSpeed);
+      this.drone.surgeTimer = Math.max(this.drone.surgeTimer, 1.1);
+      this.drone.railCooldown = 0.25;
+      this.drone.railRide = null;
+
+      const fxColor = wasOverclocked ? '#ffd166' : (rail.color ?? '#38e8ff');
+      this.camera.shake = Math.max(this.camera.shake, wasOverclocked ? 8.5 : 5.5);
+      this.spawnRing(this.drone.pos, wasOverclocked ? 135 : 98, fxColor, 0.34);
+      this.spawnBurst(this.drone.pos, wasOverclocked ? 24 : 16, fxColor, wasOverclocked ? 400 : 320);
+      this.spawnText(
+        { x: this.drone.pos.x, y: this.drone.pos.y - 26 },
+        wasOverclocked ? 'OVERCLOCK LAUNCH!' : 'MAG-RAIL LAUNCH!',
+        fxColor,
+        wasOverclocked ? 1.12 : 1.0
+      );
+      this.callbacks.onRailLaunch?.(wasOverclocked);
+      return;
+    }
+
+    ride.segIndex = segIdx;
+    ride.t = t;
+    const a = rail.points[segIdx];
+    const b = rail.points[segIdx + 1];
+    this.drone.pos = {
+      x: lerp(a.x, b.x, t),
+      y: lerp(a.y, b.y, t),
+    };
+    const tangent = normalize(sub(b, a));
+    this.drone.vel = scale(tangent, ride.speed);
+  }
+
+  private resolveBoostRings(): void {
+    for (const ring of this.boostRings) {
+      if (ring.cooldown > 0) continue;
+      const triggerDist = ring.radius + this.drone.radius;
+      if (dist(this.drone.pos, ring.pos) <= triggerDist) {
+        ring.cooldown = 0.65;
+
+        const ringDir = { x: Math.cos(ring.angle), y: Math.sin(ring.angle) };
+        if (this.drone.railRide) {
+          this.drone.railRide.speed = Math.max(this.drone.railRide.speed, ring.boostSpeed);
+        } else {
+          if (this.drone.tether) {
+            this.drone.tether = null;
+          }
+          const curDir = normalize(this.drone.vel);
+          const alignment = dot(curDir, ringDir);
+          const blendedDir =
+            alignment > 0.2 ? normalize(add(scale(curDir, 0.22), scale(ringDir, 0.78))) : ringDir;
+          const boostedSpeed = clamp(
+            Math.max(len(this.drone.vel) * 1.12, ring.boostSpeed),
+            this.tuning.launchSpeed * 1.2,
+            this.tuning.surgeSpeed
+          );
+          this.drone.vel = scale(blendedDir, boostedSpeed);
+        }
+
+        this.drone.surgeTimer = Math.max(this.drone.surgeTimer, 0.85);
+        this.comboTimer += 2.0;
+        this.score += 100;
+        this.camera.shake = Math.max(this.camera.shake, 5.5);
+        this.spawnRing(ring.pos, ring.radius * 3.1, '#38e8ff', 0.36);
+        this.spawnRing(ring.pos, ring.radius * 2.1, '#ffd166', 0.26);
+        this.spawnBurst(ring.pos, 18, '#38e8ff', 360);
+        this.spawnText({ x: ring.pos.x, y: ring.pos.y - ring.radius - 12 }, 'HYPER-RING! +100', '#38e8ff', 1.0);
+        this.callbacks.onBoostRing?.();
+      }
+    }
+  }
+
+  private resolveTetherPrismSlice(): void {
+    const tether = this.drone.tether;
+    if (!tether) return;
+    const hub = this.hubs.find((h) => h.id === tether.hubId);
+    if (!hub) return;
+
+    for (const p of this.prisms) {
+      if (p.destroyed) continue;
+      const cp = closestPointOnSegment(p.pos, hub.pos, this.drone.pos);
+      const sliceRadius = p.radius + 4;
+      if (cp.distSq <= sliceRadius * sliceRadius) {
+        this.shatterPrism(p, true);
+      }
+    }
+  }
+
+  private resolvePrisms(): void {
+    for (const p of this.prisms) {
+      if (p.destroyed) continue;
+      const dx = this.drone.pos.x - p.pos.x;
+      const dy = this.drone.pos.y - p.pos.y;
+      const minDist = this.drone.radius + p.radius;
+      const dSq = dx * dx + dy * dy;
+
+      if (dSq < minDist * minDist) {
+        const speed = len(this.drone.vel);
+        if (this.drone.surgeTimer > 0 || speed >= 760) {
+          this.shatterPrism(p, false);
+        } else {
+          const d = Math.sqrt(dSq) || 0.001;
+          const nx = dx / d;
+          const ny = dy / d;
+
+          this.drone.pos.x = p.pos.x + nx * (minDist + 1.5);
+          this.drone.pos.y = p.pos.y + ny * (minDist + 1.5);
+
+          const bounced = reflect(this.drone.vel, { x: nx, y: ny });
+          const outSpeed = clamp(len(bounced) * 1.05, this.tuning.minSpeed, this.tuning.maxSpeed);
+          this.drone.vel = scale(normalize(bounced), outSpeed);
+
+          p.hitFlash = 1;
+          this.camera.shake = Math.max(this.camera.shake, 3);
+          this.spawnBurst({ x: p.pos.x + nx * p.radius, y: p.pos.y + ny * p.radius }, 10, '#a78bfa', 200);
+          this.spawnText({ x: p.pos.x, y: p.pos.y - p.radius - 10 }, 'SURGE OR SLICE!', '#a78bfa', 0.92);
+          this.callbacks.onWallBounce?.(false);
+        }
+      }
+    }
+  }
+
+  private shatterPrism(p: PrismTarget, sliced: boolean): void {
+    p.destroyed = true;
+    p.hitFlash = 1;
+    this.score += 200;
+    this.combo += 2;
+    if (this.combo > this.maxCombo) this.maxCombo = this.combo;
+    this.comboTimer = Math.max(this.comboTimer, 2.8);
+    this.drone.shield = Math.min(this.drone.maxShield, this.drone.shield + 10);
+    this.hitStopTimer = Math.max(this.hitStopTimer, 0.028);
+    this.camera.shake = Math.max(this.camera.shake, 7.5);
+
+    const color = sliced ? '#ff3cac' : '#ffd166';
+    this.spawnRing(p.pos, p.radius * 4.2, color, 0.36);
+    this.spawnRing(p.pos, p.radius * 2.5, '#38e8ff', 0.24);
+    this.spawnBurst(p.pos, 26, color, 380);
+    this.spawnBurst(p.pos, 14, '#38e8ff', 280);
+    this.spawnText(
+      { x: p.pos.x, y: p.pos.y - p.radius - 12 },
+      sliced ? 'TETHER SLICE! +200' : 'PRISM SMASH! +200',
+      color,
+      1.1
+    );
+    this.callbacks.onPrismShatter?.(sliced);
+  }
+
+  private resolveBumpers(): void {
+    for (const b of this.bumpers) {
+      const dx = this.drone.pos.x - b.pos.x;
+      const dy = this.drone.pos.y - b.pos.y;
+      const minDist = this.drone.radius + b.radius;
+      const dSq = dx * dx + dy * dy;
+
+      if (dSq < minDist * minDist) {
+        const d = Math.sqrt(dSq) || 0.001;
+        const nx = dx / d;
+        const ny = dy / d;
+
+        // Push drone out cleanly
+        this.drone.pos.x = b.pos.x + nx * (minDist + 1);
+        this.drone.pos.y = b.pos.y + ny * (minDist + 1);
+
+        // Detach tether on bumper strike for crisp pinball ricochet
+        this.drone.tether = null;
+
+        const speed = len(this.drone.vel);
+        const reflected = reflect(this.drone.vel, { x: nx, y: ny });
+        const outDir = normalize(add(reflected, scale({ x: nx, y: ny }, speed * 0.35)));
+        const newSpeed = clamp(speed + this.tuning.bumperKick, this.tuning.launchSpeed, this.tuning.surgeSpeed);
+
+        this.drone.vel = scale(outDir, newSpeed);
+        b.hitFlash = 1;
+        this.score += 50;
+        this.hitStopTimer = 0.022;
+        this.camera.shake = Math.max(this.camera.shake, 6);
+        this.spawnRing(b.pos, b.radius + 54, '#ff3cac', 0.25);
+        this.spawnBurst({ x: b.pos.x + nx * b.radius, y: b.pos.y + ny * b.radius }, 14, '#ff3cac', 320);
+        this.callbacks.onBumper?.(newSpeed);
+      }
+    }
+  }
+
+  private resolveWalls(): void {
+    for (const w of this.walls) {
+      const cp = closestPointOnSegment(this.drone.pos, w.a, w.b);
+      const r = this.drone.radius;
+      if (cp.distSq < r * r) {
+        const d = Math.sqrt(cp.distSq) || 0.001;
+        const nx = (this.drone.pos.x - cp.point.x) / d;
+        const ny = (this.drone.pos.y - cp.point.y) / d;
+
+        // Resolve overlap
+        this.drone.pos.x = cp.point.x + nx * (r + 1.2);
+        this.drone.pos.y = cp.point.y + ny * (r + 1.2);
+
+        // Bounce velocity if moving into the wall
+        const vn = dot(this.drone.vel, { x: nx, y: ny });
+        if (vn < 0) {
+          const bounced = reflect(this.drone.vel, { x: nx, y: ny });
+          const speed = clamp(len(bounced) * (w.kind === 'safe' ? 1.02 : 0.92), this.tuning.minSpeed, this.tuning.surgeSpeed);
+          this.drone.vel = scale(normalize(bounced), speed);
+        }
+
+        // Release tether on wall impact so drone never clips through geometry
+        if (this.drone.tether) {
+          this.drone.tether = null;
+        }
+
+        if (w.kind === 'hazard') {
+          this.handleHazardHit(cp.point);
+        } else {
+          this.spawnBurst(cp.point, 7, '#38e8ff', 170);
+          this.camera.shake = Math.max(this.camera.shake, 2.2);
+          this.callbacks.onWallBounce?.(false);
+        }
+      }
+    }
+  }
+
+  private handleHazardHit(hitPoint: Vec2): void {
+    if (this.drone.invulnTimer > 0) return;
+
+    this.combo = 0;
+    this.comboTimer = 0;
+    this.damageTaken += 50;
+    this.drone.shield = Math.max(0, this.drone.shield - 50);
+    this.drone.invulnTimer = 0.65;
+    this.camera.shake = 12;
+    this.hitStopTimer = 0.045;
+    this.spawnRing(hitPoint, 95, '#ff3b5c', 0.3);
+    this.spawnBurst(hitPoint, 22, '#ff3b5c', 340);
+
+    if (this.drone.shield <= 0) {
+      this.drone.alive = false;
+      this.status = 'respawning';
+      this.respawnTimer = 0.42;
+      this.spawnRing(this.drone.pos, 160, '#ff3b5c', 0.4);
+      this.spawnBurst(this.drone.pos, 36, '#ff3b5c', 450);
+      this.spawnText(this.drone.pos, 'HULL SHATTERED', '#ff3b5c', 1.15);
+      this.callbacks.onDeath?.();
+    } else {
+      this.spawnText(this.drone.pos, '-50 SHIELD', '#ff3b5c', 1.0);
+      this.callbacks.onWallBounce?.(true);
+    }
+  }
+
+  private collectShards(dt: number): void {
+    const remaining = this.remainingShards();
+    // Modern quality-of-life: generous pickup magnet, extra wide for the final 3 shards
+    const magnetRange = remaining <= 3 ? 165 : 74;
+    const pickupDist = this.drone.radius + 20;
+
+    for (const s of this.shards) {
+      if (s.collected) continue;
+      const d = dist(this.drone.pos, s.pos);
+      if (d <= pickupDist) {
+        this.grantShard(s);
+      } else if (d <= magnetRange) {
+        const pull = normalize(sub(this.drone.pos, s.pos));
+        const pullSpeed = remaining <= 3 ? 560 : 340;
+        s.pos.x += pull.x * pullSpeed * dt;
+        s.pos.y += pull.y * pullSpeed * dt;
+      }
+    }
+  }
+
+  private grantShard(s: Shard): void {
+    s.collected = true;
+    this.combo += 1;
+    if (this.combo > this.maxCombo) this.maxCombo = this.combo;
+    this.comboTimer = Math.max(this.comboTimer, 2.6);
+
+    const mult = 1 + Math.floor(this.combo / 5) * 0.5;
+    const pts = Math.round(s.value * mult);
+    this.score += pts;
+
+    this.spawnBurst(s.pos, 8, s.color, 180);
+    if (this.combo > 0 && this.combo % 5 === 0) {
+      this.spawnText(s.pos, `${this.combo}x COMBO! +${pts}`, '#ff3cac', 1.05);
+    }
+    this.callbacks.onShard?.(this.combo);
+  }
+
+  private updateTrail(dt: number): void {
+    this.drone.trail.push({
+      x: this.drone.pos.x,
+      y: this.drone.pos.y,
+      age: 0,
+      surge: this.drone.surgeTimer > 0,
+    });
+    for (let i = this.drone.trail.length - 1; i >= 0; i--) {
+      this.drone.trail[i].age += dt;
+      if (this.drone.trail[i].age > 0.32) {
+        this.drone.trail.splice(i, 1);
+      }
+    }
+  }
+
+  private updateCamera(dt: number): void {
+    const speed = len(this.drone.vel);
+    const lookX = this.drone.vel.x * this.tuning.cameraLookAhead;
+    const lookY = this.drone.vel.y * this.tuning.cameraLookAhead;
+
+    const targetX = this.drone.pos.x + lookX;
+    const targetY = this.drone.pos.y + lookY;
+
+    this.camera.x = lerp(this.camera.x, targetX, 1 - Math.exp(-7.5 * dt));
+    this.camera.y = lerp(this.camera.y, targetY, 1 - Math.exp(-7.5 * dt));
+
+    // Smoothly zoom out as speed rises for clear far-ahead visibility across open arenas
+    const speedRatio = clamp((speed - this.tuning.minSpeed) / (this.tuning.surgeSpeed - this.tuning.minSpeed), 0, 1);
+    const targetZoom = this.status === 'ready' ? 0.85 : lerp(0.86, 0.54, speedRatio);
+    this.camera.zoom = lerp(this.camera.zoom, targetZoom, 1 - Math.exp(-4.0 * dt));
+
+    this.camera.shake = Math.max(0, this.camera.shake - dt * 26);
+  }
+
+  private updateSightline(): void {
+    let dir: Vec2;
+    if (this.status === 'ready') {
+      dir = { x: Math.cos(this.launchAimAngle), y: Math.sin(this.launchAimAngle) };
+    } else {
+      dir = normalize(this.drone.vel);
+    }
+
+    const maxPrimary = this.drone.tether ? 820 : 480;
+    const hit = this.castRay(this.drone.pos, dir, maxPrimary);
+
+    if (!hit) {
+      this.sightline = {
+        origin: { ...this.drone.pos },
+        end: add(this.drone.pos, scale(dir, maxPrimary)),
+        bounceEnd: null,
+        hitKind: 'none',
+        apex: Boolean(this.drone.tether?.apexReady),
+      };
+      return;
+    }
+
+    // Modern upgrade: show first bounce reflection on safe walls and bumpers!
+    let bounceEnd: Vec2 | null = null;
+    if (hit.kind !== 'hazard') {
+      const refl = normalize(reflect(dir, hit.normal));
+      const bounceDist = 260;
+      const hit2 = this.castRay(hit.point, refl, bounceDist);
+      bounceEnd = hit2 ? hit2.point : add(hit.point, scale(refl, bounceDist));
+    }
+
+    this.sightline = {
+      origin: { ...this.drone.pos },
+      end: hit.point,
+      bounceEnd,
+      hitKind: hit.kind,
+      apex: Boolean(this.drone.tether?.apexReady),
+    };
+  }
+
+  private castRay(origin: Vec2, dir: Vec2, maxDist: number): RayHit | null {
+    let closest: RayHit | null = null;
+
+    for (const w of this.walls) {
+      const hit = raycastSegment(origin, dir, w.a, w.b, closest ? closest.t : maxDist, w.kind);
+      if (hit && (!closest || hit.t < closest.t)) {
+        closest = hit;
+      }
+    }
+
+    for (const b of this.bumpers) {
+      const hit = raycastCircle(origin, dir, b.pos, b.radius + this.drone.radius * 0.5, closest ? closest.t : maxDist);
+      if (hit && (!closest || hit.t < closest.t)) {
+        closest = hit;
+      }
+    }
+
+    return closest;
+  }
+
+  private updateParticles(dt: number): void {
+    for (let i = this.particles.length - 1; i >= 0; i--) {
+      const p = this.particles[i];
+      p.life -= dt;
+      if (p.life <= 0) {
+        this.particles.splice(i, 1);
+        continue;
+      }
+      p.x += p.vx * dt;
+      p.y += p.vy * dt;
+      p.vx *= 0.96;
+      p.vy *= 0.96;
+    }
+  }
+
+  private updateRings(dt: number): void {
+    for (let i = this.rings.length - 1; i >= 0; i--) {
+      const r = this.rings[i];
+      r.life -= dt;
+      if (r.life <= 0) {
+        this.rings.splice(i, 1);
+        continue;
+      }
+      const progress = 1 - r.life / r.maxLife;
+      r.radius = lerp(12, r.maxRadius, 1 - Math.pow(1 - progress, 3));
+    }
+  }
+
+  private updateTexts(dt: number): void {
+    for (let i = this.texts.length - 1; i >= 0; i--) {
+      const t = this.texts[i];
+      t.life -= dt;
+      t.y -= 36 * dt;
+      if (t.life <= 0) {
+        this.texts.splice(i, 1);
+      }
+    }
+  }
+
+  private spawnBurst(pos: Vec2, count: number, color: string, maxSpeed: number): void {
+    for (let i = 0; i < count; i++) {
+      const a = Math.random() * Math.PI * 2;
+      const spd = 40 + Math.random() * maxSpeed;
+      const life = 0.22 + Math.random() * 0.34;
+      this.particles.push({
+        x: pos.x,
+        y: pos.y,
+        vx: Math.cos(a) * spd,
+        vy: Math.sin(a) * spd,
+        life,
+        maxLife: life,
+        size: 1.8 + Math.random() * 2.8,
+        color,
+      });
+    }
+  }
+
+  private spawnRing(pos: Vec2, maxRadius: number, color: string, duration: number): void {
+    this.rings.push({
+      x: pos.x,
+      y: pos.y,
+      radius: 12,
+      maxRadius,
+      life: duration,
+      maxLife: duration,
+      color,
+    });
+  }
+
+  private spawnText(pos: Vec2, text: string, color: string, scale = 1): void {
+    this.texts.push({
+      x: pos.x,
+      y: pos.y,
+      text,
+      color,
+      life: 0.9,
+      maxLife: 0.9,
+      scale,
+    });
+  }
+
+  private getHubColor(type: Hub['type']): string {
+    if (type === 'capacitor') return '#ffd166';
+    if (type === 'elastic') return '#ff3cac';
+    return '#38e8ff';
+  }
+}

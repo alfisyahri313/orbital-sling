@@ -1,0 +1,225 @@
+import type { Vec2 } from './math';
+
+export type HubType = 'standard' | 'capacitor' | 'elastic';
+export type WallKind = 'safe' | 'hazard';
+export type ThemeId = 'clay-world' | 'neon-cyber';
+
+export interface TuningConfig {
+  minSpeed: number;
+  maxSpeed: number;
+  surgeSpeed: number;
+  launchSpeed: number;
+  latchRange: number;
+  minOrbitRadius: number;
+  reelRate: number;
+  reelAccel: number;
+  apexThresholdDeg: number;
+  apexBoostMult: number;
+  bumperKick: number;
+  cameraLookAhead: number;
+}
+
+export const DEFAULT_TUNING: TuningConfig = {
+  minSpeed: 360,
+  maxSpeed: 1040,
+  surgeSpeed: 1450,
+  launchSpeed: 640,
+  latchRange: 340,
+  minOrbitRadius: 68,
+  reelRate: 195,
+  reelAccel: 440,
+  apexThresholdDeg: 115,
+  apexBoostMult: 1.32,
+  bumperKick: 185,
+  cameraLookAhead: 0.34,
+};
+
+export interface Hub {
+  id: string;
+  pos: Vec2;
+  radius: number;
+  latchRadius: number;
+  type: HubType;
+  charge: number; // 0..1 for capacitor hubs
+  pulseAnim: number;
+}
+
+export interface WallSegment {
+  a: Vec2;
+  b: Vec2;
+  kind: WallKind;
+  spikeSide?: 1 | -1; // Direction spikes point on hazard walls
+}
+
+export interface Bumper {
+  id: string;
+  pos: Vec2;
+  radius: number;
+  hitFlash: number;
+}
+
+export interface MagRail {
+  id: string;
+  points: Vec2[];
+  boostSpeed: number;
+  width: number;
+  color?: string;
+}
+
+export interface BoostRing {
+  id: string;
+  pos: Vec2;
+  angle: number;
+  radius: number;
+  boostSpeed: number;
+  cooldown: number;
+}
+
+export interface PrismTarget {
+  id: string;
+  pos: Vec2;
+  radius: number;
+  destroyed: boolean;
+  hitFlash: number;
+}
+
+export interface Shard {
+  id: string;
+  pos: Vec2;
+  color: string;
+  collected: boolean;
+  collectAnim: number;
+  value: number;
+}
+
+export interface GuideChevron {
+  pos: Vec2;
+  angle: number;
+}
+
+export interface TrailPoint {
+  x: number;
+  y: number;
+  age: number;
+  surge: boolean;
+}
+
+export interface Particle {
+  x: number;
+  y: number;
+  vx: number;
+  vy: number;
+  life: number;
+  maxLife: number;
+  size: number;
+  color: string;
+}
+
+export interface PulseRing {
+  x: number;
+  y: number;
+  radius: number;
+  maxRadius: number;
+  life: number;
+  maxLife: number;
+  color: string;
+}
+
+export interface FloatingText {
+  x: number;
+  y: number;
+  text: string;
+  color: string;
+  life: number;
+  maxLife: number;
+  scale: number;
+}
+
+export interface TetherState {
+  hubId: string;
+  angle: number;
+  radius: number;
+  angularDir: 1 | -1;
+  orbitAccumRad: number;
+  apexReady: boolean;
+  reeling: boolean;
+  elasticStretch: number;
+}
+
+export interface RailRideState {
+  railId: string;
+  segIndex: number;
+  t: number;
+  speed: number;
+  overclocked: boolean;
+}
+
+export interface DroneState {
+  pos: Vec2;
+  vel: Vec2;
+  radius: number;
+  shield: number;
+  maxShield: number;
+  invulnTimer: number;
+  surgeTimer: number;
+  pulseCooldown: number;
+  pulseMaxCooldown: number;
+  tether: TetherState | null;
+  railRide: RailRideState | null;
+  railCooldown: number;
+  trail: TrailPoint[];
+  alive: boolean;
+}
+
+export interface SightlinePreview {
+  origin: Vec2;
+  end: Vec2;
+  bounceEnd: Vec2 | null;
+  hitKind: 'none' | 'safe' | 'hazard' | 'bumper';
+  apex: boolean;
+}
+
+export interface ArenaDefinition {
+  id: string;
+  name: string;
+  subtitle: string;
+  themeId?: ThemeId;
+  bounds: { minX: number; minY: number; maxX: number; maxY: number };
+  spawn: Vec2;
+  spawnAngle: number;
+  parTimeSec: number;
+  hubs: Omit<Hub, 'charge' | 'pulseAnim'>[];
+  walls: WallSegment[];
+  bumpers: Omit<Bumper, 'hitFlash'>[];
+  magRails: MagRail[];
+  boostRings: Omit<BoostRing, 'cooldown'>[];
+  prisms: Omit<PrismTarget, 'destroyed' | 'hitFlash'>[];
+  shards: Omit<Shard, 'collected' | 'collectAnim'>[];
+  guides: GuideChevron[];
+}
+
+export interface InputState {
+  primaryHeld: boolean;
+  secondaryHeld: boolean;
+  secondaryJustPressed: boolean;
+  mouseWorld: Vec2;
+  hasMouseMoved: boolean;
+}
+
+export type PhaseStatus = 'ready' | 'playing' | 'cleared' | 'respawning';
+
+export interface SimulationCallbacks {
+  onLatch?: (hubType: HubType) => void;
+  onRelease?: (apex: boolean, speed: number) => void;
+  onShard?: (combo: number) => void;
+  onBumper?: (speed: number) => void;
+  onWallBounce?: (hazard: boolean) => void;
+  onPulse?: () => void;
+  onCapacitorBurst?: () => void;
+  onRailStart?: () => void;
+  onRailLaunch?: (overclocked: boolean) => void;
+  onBoostRing?: () => void;
+  onPrismShatter?: (sliced: boolean) => void;
+  onDeath?: () => void;
+  onClear?: () => void;
+}

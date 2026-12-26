@@ -1,0 +1,80 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="96" height="96" viewBox="0 0 96 96" fill="none">
+  <defs>
+    <radialGradient id="boostAura" cx="50%" cy="50%" r="50%">
+      <stop offset="0%" stop-color="#38e8ff" stop-opacity="0.46" />
+      <stop offset="52%" stop-color="#ffd166" stop-opacity="0.18" />
+      <stop offset="100%" stop-color="#38e8ff" stop-opacity="0" />
+    </radialGradient>
+    <linearGradient id="ringOuter" x1="24" y1="12" x2="60" y2="84" gradientUnits="userSpaceOnUse">
+      <stop offset="0%" stop-color="#38e8ff" />
+      <stop offset="50%" stop-color="#ffffff" />
+      <stop offset="100%" stop-color="#ffd166" />
+    </linearGradient>
+    <linearGradient id="ringInner" x1="26" y1="18" x2="54" y2="78" gradientUnits="userSpaceOnUse">
+      <stop offset="0%" stop-color="#ffd166" />
+      <stop offset="50%" stop-color="#38e8ff" />
+      <stop offset="100%" stop-color="#ffd166" />
+    </linearGradient>
+    <linearGradient id="chevLead" x1="48" y1="48" x2="90" y2="48" gradientUnits="userSpaceOnUse">
+      <stop offset="0%" stop-color="#38e8ff" />
+      <stop offset="55%" stop-color="#ffd166" />
+      <stop offset="100%" stop-color="#ffffff" />
+    </linearGradient>
+    <linearGradient id="chevMid" x1="28" y1="48" x2="72" y2="48" gradientUnits="userSpaceOnUse">
+      <stop offset="0%" stop-color="#38e8ff" stop-opacity="0.45" />
+      <stop offset="60%" stop-color="#38e8ff" />
+      <stop offset="100%" stop-color="#e8fdff" />
+    </linearGradient>
+    <linearGradient id="pylonBody" x1="30" y1="6" x2="56" y2="22" gradientUnits="userSpaceOnUse">
+      <stop offset="0%" stop-color="#172c54" />
+      <stop offset="100%" stop-color="#091124" />
+    </linearGradient>
+    <linearGradient id="jetStreak" x1="14" y1="48" x2="88" y2="48" gradientUnits="userSpaceOnUse">
+      <stop offset="0%" stop-color="#38e8ff" stop-opacity="0" />
+      <stop offset="45%" stop-color="#38e8ff" stop-opacity="0.55" />
+      <stop offset="85%" stop-color="#ffd166" stop-opacity="0.9" />
+      <stop offset="100%" stop-color="#ffffff" stop-opacity="0" />
+    </linearGradient>
+  </defs>
+
+  <!-- Directional kinetic gate aura -->
+  <ellipse cx="48" cy="48" rx="45" ry="43" fill="url(#boostAura)" />
+
+  <!-- Subtle rear slipstream energy ring (back half of hyper-gate) -->
+  <ellipse cx="40" cy="48" rx="18" ry="35" fill="#38e8ff" fill-opacity="0.08" stroke="#38e8ff" stroke-width="6.5" opacity="0.24" />
+  <path d="M40 13 A18 35 0 0 0 40 83" stroke="#38e8ff" stroke-width="2.6" stroke-linecap="round" opacity="0.72" />
+  <path d="M40 20 A12 28 0 0 0 40 76" stroke="#ffd166" stroke-width="1.6" stroke-dasharray="5 5" opacity="0.7" />
+
+  <!-- Center axial speed beam pointing right (+X) -->
+  <line x1="14" y1="48" x2="88" y2="48" stroke="url(#jetStreak)" stroke-width="2.4" stroke-linecap="round" />
+
+  <!-- Rear cyan chevron -->
+  <polyline points="20,33 35,48 20,63" stroke="#38e8ff" stroke-width="3" stroke-linecap="round" stroke-linejoin="miter" opacity="0.5" />
+
+  <!-- Mid cyan/white chevron inside portal -->
+  <polyline points="37,26 57,48 37,70" stroke="#38e8ff" stroke-width="6" stroke-linecap="round" stroke-linejoin="miter" opacity="0.24" />
+  <polyline points="37,26 57,48 37,70" stroke="url(#chevMid)" stroke-width="3.2" stroke-linecap="round" stroke-linejoin="miter" />
+
+  <!-- Front luminous portal rim (front half of hyper-gate) -->
+  <path d="M40 13 A18 35 0 0 1 40 83" stroke="#ffd166" stroke-width="6.5" stroke-linecap="round" opacity="0.26" />
+  <path d="M40 13 A18 35 0 0 1 40 83" stroke="url(#ringOuter)" stroke-width="3.4" stroke-linecap="round" />
+  <path d="M40 20 A12 28 0 0 1 40 76" stroke="url(#ringInner)" stroke-width="1.8" stroke-linecap="round" opacity="0.9" />
+
+  <!-- Top & bottom armored cyber-gate projector pylons -->
+  <polygon points="31,8 50,8 55,15 39,18 28,14" fill="url(#pylonBody)" stroke="#38e8ff" stroke-width="1.8" stroke-linejoin="miter" />
+  <polygon points="31,88 50,88 55,81 39,78 28,82" fill="url(#pylonBody)" stroke="#38e8ff" stroke-width="1.8" stroke-linejoin="miter" />
+  <line x1="34" y1="12" x2="49" y2="12" stroke="#ffd166" stroke-width="2" stroke-linecap="round" />
+  <line x1="34" y1="84" x2="49" y2="84" stroke="#ffd166" stroke-width="2" stroke-linecap="round" />
+
+  <!-- Swept upper & lower directional wing guides pointing +X -->
+  <polyline points="54,19 72,30 66,33" stroke="#38e8ff" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="miter" opacity="0.85" />
+  <polyline points="54,77 72,66 66,63" stroke="#38e8ff" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="miter" opacity="0.85" />
+
+  <!-- Lead high-energy electric gold/white boost chevron pointing +X -->
+  <polyline points="60,25 84,48 60,71" stroke="#ffd166" stroke-width="7" stroke-linecap="round" stroke-linejoin="miter" opacity="0.3" />
+  <polyline points="60,25 84,48 60,71" stroke="url(#chevLead)" stroke-width="3.6" stroke-linecap="round" stroke-linejoin="miter" />
+  <polyline points="65,33 80,48 65,63" stroke="#ffffff" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="miter" opacity="0.95" />
+
+  <!-- Lead nose spark -->
+  <circle cx="86" cy="48" r="2.2" fill="#ffffff" />
+</svg>

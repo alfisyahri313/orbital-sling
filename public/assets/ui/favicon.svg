@@ -1,0 +1,67 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="64" height="64" viewBox="0 0 64 64" fill="none">
+  <defs>
+    <radialGradient id="bgGrad" cx="35%" cy="35%" r="75%">
+      <stop offset="0%" stop-color="#141a3a"/>
+      <stop offset="55%" stop-color="#080c1e"/>
+      <stop offset="100%" stop-color="#050711"/>
+    </radialGradient>
+    <linearGradient id="tetherGrad" x1="24" y1="38" x2="46" y2="18" gradientUnits="userSpaceOnUse">
+      <stop offset="0%" stop-color="#38e8ff"/>
+      <stop offset="60%" stop-color="#8bf4ff"/>
+      <stop offset="100%" stop-color="#ffd166"/>
+    </linearGradient>
+    <linearGradient id="trailGrad" x1="14" y1="18" x2="46" y2="18" gradientUnits="userSpaceOnUse">
+      <stop offset="0%" stop-color="#38e8ff" stop-opacity="0"/>
+      <stop offset="55%" stop-color="#38e8ff" stop-opacity="0.75"/>
+      <stop offset="100%" stop-color="#ffd166" stop-opacity="1"/>
+    </linearGradient>
+    <linearGradient id="borderGrad" x1="0" y1="0" x2="64" y2="64" gradientUnits="userSpaceOnUse">
+      <stop offset="0%" stop-color="#38e8ff" stop-opacity="0.8"/>
+      <stop offset="50%" stop-color="#7b2fff" stop-opacity="0.45"/>
+      <stop offset="100%" stop-color="#ff3cac" stop-opacity="0.75"/>
+    </linearGradient>
+    <filter id="glowCyan" x="-40%" y="-40%" width="180%" height="180%">
+      <feGaussianBlur stdDeviation="2.2" result="blur"/>
+      <feMerge>
+        <feMergeNode in="blur"/>
+        <feMergeNode in="SourceGraphic"/>
+      </feMerge>
+    </filter>
+    <filter id="glowGold" x="-40%" y="-40%" width="180%" height="180%">
+      <feGaussianBlur stdDeviation="1.8" result="blur"/>
+      <feMerge>
+        <feMergeNode in="blur"/>
+        <feMergeNode in="SourceGraphic"/>
+      </feMerge>
+    </filter>
+  </defs>
+
+  <!-- Obsidian badge -->
+  <rect x="2" y="2" width="60" height="60" rx="14" fill="url(#bgGrad)" stroke="url(#borderGrad)" stroke-width="2"/>
+
+  <!-- Subtle outer orbital track -->
+  <circle cx="27" cy="37" r="22" stroke="#38e8ff" stroke-opacity="0.18" stroke-width="1.2" stroke-dasharray="3 4"/>
+
+  <!-- Sweeping orbital motion trail behind drone -->
+  <path d="M 10 28 A 22 22 0 0 1 46 21" stroke="url(#trailGrad)" stroke-width="3.6" stroke-linecap="round" filter="url(#glowGold)"/>
+
+  <!-- Anchor Hub outer rotating dashed halo -->
+  <circle cx="27" cy="37" r="13.5" stroke="#38e8ff" stroke-width="2" stroke-dasharray="4.5 3.5" stroke-linecap="round" filter="url(#glowCyan)"/>
+
+  <!-- Anchor Hub hexagonal neon core -->
+  <polygon points="27,28 34.8,32.5 34.8,41.5 27,46 19.2,41.5 19.2,32.5" fill="#0d2240" stroke="#38e8ff" stroke-width="2"/>
+  <circle cx="27" cy="37" r="3.4" fill="#ffffff" filter="url(#glowCyan)"/>
+
+  <!-- Glowing energy tether beam connecting hub to drone -->
+  <line x1="27" y1="37" x2="46.5" y2="21.5" stroke="#38e8ff" stroke-opacity="0.45" stroke-width="5" stroke-linecap="round" filter="url(#glowCyan)"/>
+  <line x1="27" y1="37" x2="46.5" y2="21.5" stroke="url(#tetherGrad)" stroke-width="2.2" stroke-linecap="round"/>
+
+  <!-- High-speed Orbital Drone (oriented tangentially to orbit) -->
+  <g transform="translate(47.5, 20.5) rotate(36)" filter="url(#glowGold)">
+    <polygon points="9.5,0 -6,-6.5 -3,0 -6,6.5" fill="#ffffff" stroke="#ffd166" stroke-width="1.8" stroke-linejoin="round"/>
+    <circle cx="0.5" cy="0" r="2" fill="#ff3cac"/>
+  </g>
+
+  <!-- Accent shard sparkle -->
+  <polygon points="15,15 17,18 15,21 13,18" fill="#ff3cac" stroke="#ffffff" stroke-width="0.7"/>
+</svg>

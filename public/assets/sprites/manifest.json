@@ -1,0 +1,121 @@
+{
+  "version": 1,
+  "style": "Crisp Neon Cyber-Vector",
+  "basePath": "/assets/sprites",
+  "sprites": {
+    "drone-base": {
+      "url": "/assets/sprites/drone-base.svg",
+      "width": 64,
+      "height": 64,
+      "anchor": { "x": 0.5, "y": 0.5 },
+      "orientation": "+X",
+      "usage": "Player cyber-drone in normal flight; rotate by velocity/aim angle around center."
+    },
+    "drone-surge": {
+      "url": "/assets/sprites/drone-surge.svg",
+      "width": 64,
+      "height": 64,
+      "anchor": { "x": 0.5, "y": 0.5 },
+      "orientation": "+X",
+      "usage": "Player cyber-drone during energized Apex/kinetic surge (surgeTimer > 0); rotate by velocity/aim angle around center."
+    },
+    "hub-standard": {
+      "url": "/assets/sprites/hub-standard.svg",
+      "width": 96,
+      "height": 96,
+      "anchor": { "x": 0.5, "y": 0.5 },
+      "usage": "Standard cyan/violet triangular orbital anchor hub core; rotate slowly around center."
+    },
+    "hub-capacitor": {
+      "url": "/assets/sprites/hub-capacitor.svg",
+      "width": 96,
+      "height": 96,
+      "anchor": { "x": 0.5, "y": 0.5 },
+      "usage": "Electric gold hexagonal capacitor anchor hub core; render beneath dynamic charge arc."
+    },
+    "hub-elastic": {
+      "url": "/assets/sprites/hub-elastic.svg",
+      "width": 96,
+      "height": 96,
+      "anchor": { "x": 0.5, "y": 0.5 },
+      "usage": "Neon magenta elastic diamond slingshot anchor hub core; scale slightly with tether elasticStretch if desired."
+    },
+    "bumper-idle": {
+      "url": "/assets/sprites/bumper-idle.svg",
+      "width": 96,
+      "height": 96,
+      "anchor": { "x": 0.5, "y": 0.5 },
+      "usage": "Cyber pinball bumper in idle state (hitFlash <= 0.2); centered on bumper position."
+    },
+    "bumper-hit": {
+      "url": "/assets/sprites/bumper-hit.svg",
+      "width": 96,
+      "height": 96,
+      "anchor": { "x": 0.5, "y": 0.5 },
+      "usage": "Energized white/magenta pinball bumper flash state (hitFlash > 0.2); scale with hit pop."
+    },
+    "shard-cyan": {
+      "url": "/assets/sprites/shard-cyan.svg",
+      "width": 48,
+      "height": 48,
+      "anchor": { "x": 0.5, "y": 0.5 },
+      "color": "#38e8ff",
+      "usage": "Collectible faceted cyan crystal shard (matches SHARD_PALETTE #38e8ff)."
+    },
+    "shard-gold": {
+      "url": "/assets/sprites/shard-gold.svg",
+      "width": 48,
+      "height": 48,
+      "anchor": { "x": 0.5, "y": 0.5 },
+      "color": "#ffd166",
+      "usage": "Collectible faceted electric gold crystal shard (matches SHARD_PALETTE #ffd166)."
+    },
+    "shard-magenta": {
+      "url": "/assets/sprites/shard-magenta.svg",
+      "width": 48,
+      "height": 48,
+      "anchor": { "x": 0.5, "y": 0.5 },
+      "color": "#ff3cac",
+      "usage": "Collectible faceted neon magenta crystal shard (matches SHARD_PALETTE #ff3cac)."
+    },
+    "shard-emerald": {
+      "url": "/assets/sprites/shard-emerald.svg",
+      "width": 48,
+      "height": 48,
+      "anchor": { "x": 0.5, "y": 0.5 },
+      "color": "#7dffb3",
+      "usage": "Collectible faceted emerald crystal shard (matches SHARD_PALETTE #7dffb3)."
+    },
+    "shard-violet": {
+      "url": "/assets/sprites/shard-violet.svg",
+      "width": 48,
+      "height": 48,
+      "anchor": { "x": 0.5, "y": 0.5 },
+      "color": "#a78bfa",
+      "usage": "Collectible faceted violet crystal shard (matches SHARD_PALETTE #a78bfa)."
+    },
+    "hazard-spike": {
+      "url": "/assets/sprites/hazard-spike.svg",
+      "width": 32,
+      "height": 32,
+      "anchor": { "x": 0.5, "y": 0.94 },
+      "orientation": "-Y",
+      "usage": "Crimson laser-spike tooth pointing upward (-Y); tile along hazard walls rotated to wall normal (Math.atan2(ny, nx) + Math.PI / 2)."
+    },
+    "prism-target": {
+      "url": "/assets/sprites/prism-target.svg",
+      "width": 80,
+      "height": 80,
+      "anchor": { "x": 0.5, "y": 0.5 },
+      "usage": "Destructible armored faceted neon crystal target node with magenta/cyan core and hex shield brackets; render for intact PrismTarget entities."
+    },
+    "boost-ring": {
+      "url": "/assets/sprites/boost-ring.svg",
+      "width": 96,
+      "height": 96,
+      "anchor": { "x": 0.5, "y": 0.5 },
+      "orientation": "+X",
+      "usage": "Directional cyber-vector hyper boost gate pointing right (+X); rotate by BoostRing angle around center."
+    }
+  }
+}

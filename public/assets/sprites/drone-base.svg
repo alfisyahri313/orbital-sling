@@ -1,0 +1,77 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="64" height="64" viewBox="0 0 64 64" fill="none">
+  <defs>
+    <radialGradient id="droneAura" cx="50%" cy="50%" r="50%">
+      <stop offset="0%" stop-color="#38e8ff" stop-opacity="0.42" />
+      <stop offset="55%" stop-color="#38e8ff" stop-opacity="0.14" />
+      <stop offset="100%" stop-color="#38e8ff" stop-opacity="0" />
+    </radialGradient>
+    <linearGradient id="hullOuter" x1="10" y1="32" x2="58" y2="32" gradientUnits="userSpaceOnUse">
+      <stop offset="0%" stop-color="#1d6fa3" />
+      <stop offset="55%" stop-color="#38e8ff" />
+      <stop offset="100%" stop-color="#e8fdff" />
+    </linearGradient>
+    <linearGradient id="hullBody" x1="14" y1="16" x2="50" y2="48" gradientUnits="userSpaceOnUse">
+      <stop offset="0%" stop-color="#16284d" />
+      <stop offset="50%" stop-color="#0b142a" />
+      <stop offset="100%" stop-color="#132347" />
+    </linearGradient>
+    <linearGradient id="wingTop" x1="12" y1="12" x2="54" y2="32" gradientUnits="userSpaceOnUse">
+      <stop offset="0%" stop-color="#38e8ff" />
+      <stop offset="100%" stop-color="#ffffff" />
+    </linearGradient>
+    <linearGradient id="wingBottom" x1="12" y1="52" x2="54" y2="32" gradientUnits="userSpaceOnUse">
+      <stop offset="0%" stop-color="#0ea5e9" />
+      <stop offset="100%" stop-color="#38e8ff" />
+    </linearGradient>
+    <linearGradient id="thrusterFlame" x1="20" y1="32" x2="4" y2="32" gradientUnits="userSpaceOnUse">
+      <stop offset="0%" stop-color="#ffffff" />
+      <stop offset="45%" stop-color="#38e8ff" />
+      <stop offset="100%" stop-color="#38e8ff" stop-opacity="0" />
+    </linearGradient>
+    <radialGradient id="coreGlow" cx="50%" cy="50%" r="50%">
+      <stop offset="0%" stop-color="#ffffff" />
+      <stop offset="45%" stop-color="#7ef2ff" />
+      <stop offset="100%" stop-color="#38e8ff" stop-opacity="0" />
+    </radialGradient>
+  </defs>
+
+  <!-- Soft outer neon halo -->
+  <circle cx="32" cy="32" r="28" fill="url(#droneAura)" />
+
+  <!-- Rear ion exhaust plumes -->
+  <polygon points="18,26 5,28.5 14,31" fill="url(#thrusterFlame)" opacity="0.85" />
+  <polygon points="18,38 5,35.5 14,33" fill="url(#thrusterFlame)" opacity="0.85" />
+  <polygon points="22,32 7,32 16,29.5 16,34.5" fill="url(#thrusterFlame)" opacity="0.95" />
+
+  <!-- Outer neon glow stroke under chassis -->
+  <path d="M57 32 L15 11 L23 26 L18 32 L23 38 L15 53 Z"
+        fill="none" stroke="#38e8ff" stroke-width="4.5" stroke-linejoin="miter" opacity="0.28" />
+
+  <!-- Swept secondary wing blades -->
+  <polygon points="44,25 13,10 19,22 36,28" fill="#0d1e3d" stroke="#38e8ff" stroke-width="1.2" stroke-linejoin="round" />
+  <polygon points="44,39 13,54 19,42 36,36" fill="#09152e" stroke="#38e8ff" stroke-width="1.2" stroke-linejoin="round" />
+
+  <!-- Main armored delta hull -->
+  <polygon points="57,32 17,14 25,32 17,50" fill="url(#hullBody)" stroke="url(#hullOuter)" stroke-width="2" stroke-linejoin="miter" />
+
+  <!-- Upper & lower bevel highlights for sharp 3D vector readability -->
+  <polygon points="56,32 18,15 26,32" fill="url(#wingTop)" opacity="0.22" />
+  <polygon points="56,32 18,49 26,32" fill="url(#wingBottom)" opacity="0.14" />
+
+  <!-- Inner precision cyber-ribs -->
+  <polyline points="20,18 39,29 53,32" stroke="#7ef2ff" stroke-width="1.1" stroke-linecap="round" opacity="0.85" />
+  <polyline points="20,46 39,35 53,32" stroke="#38e8ff" stroke-width="1.1" stroke-linecap="round" opacity="0.7" />
+  <line x1="25" y1="32" x2="55" y2="32" stroke="#e0fbff" stroke-width="1.2" opacity="0.9" />
+
+  <!-- Twin thruster housing caps -->
+  <polygon points="21,25 16,26.5 16,29.5 22,29" fill="#38e8ff" opacity="0.9" />
+  <polygon points="21,39 16,37.5 16,34.5 22,35" fill="#38e8ff" opacity="0.9" />
+
+  <!-- Central energy reactor core -->
+  <circle cx="33" cy="32" r="8.5" fill="url(#coreGlow)" />
+  <polygon points="40,32 33,27.5 28,32 33,36.5" fill="#38e8ff" stroke="#ffffff" stroke-width="1.1" />
+  <circle cx="33.5" cy="32" r="2.6" fill="#ffffff" />
+
+  <!-- Razor nose glint -->
+  <circle cx="56.5" cy="32" r="1.6" fill="#ffffff" />
+</svg>

@@ -1,0 +1,78 @@
+{
+  "version": "1.2.0",
+  "style": "Adaptable Multi-Theme (Clay Cosmos + Crisp Neon Cyber-Vector)",
+  "palette": {
+    "obsidian": "#050711",
+    "cyan": "#38e8ff",
+    "violet": "#7b2fff",
+    "gold": "#ffd166",
+    "magenta": "#ff3cac",
+    "crimson": "#ff3b5c",
+    "claySpace": "#0d1026",
+    "clayPlum": "#473161",
+    "clayTerracotta": "#c96a46",
+    "clayTangerine": "#f7a42b",
+    "clayCoral": "#f25c47",
+    "clayCream": "#fff2d6"
+  },
+  "backgrounds": [
+    {
+      "id": "arena-nebula-1",
+      "path": "/assets/backgrounds/arena-nebula-1.png",
+      "themeId": "neon-cyber",
+      "arenas": [0],
+      "width": 1920,
+      "height": 1080,
+      "aspectRatio": "16:9",
+      "description": "Deep obsidian cosmic cyber-grid and subtle indigo/cyan perimeter nebula for Arena 1 with dark center for gameplay readability."
+    },
+    {
+      "id": "arena-nebula-2",
+      "path": "/assets/backgrounds/arena-nebula-2.png",
+      "themeId": "neon-cyber",
+      "arenas": [1, 2],
+      "width": 1920,
+      "height": 1080,
+      "aspectRatio": "16:9",
+      "description": "Deep obsidian and crimson-violet cyber-space nebula backdrop for Arenas 2 and 3 with low mid-frame brightness."
+    },
+    {
+      "id": "clay-diorama-1",
+      "path": "/assets/backgrounds/clay-diorama-1.png",
+      "themeId": "clay-world",
+      "arenas": [0, 1],
+      "width": 1920,
+      "height": 1080,
+      "aspectRatio": "16:9",
+      "description": "Handmade velvet midnight-indigo claymation outer-space diorama with matte plasticine indigo/plum/teal nebula swirls, hand-pressed clay star dots, distant sculpted clay moons, a miniature ringed plasticine planet near the edges, and a dark calm center."
+    }
+  ],
+  "ui": [
+    {
+      "id": "title-keyart",
+      "path": "/assets/ui/title-keyart.png",
+      "themeId": "neon-cyber",
+      "width": 1920,
+      "height": 1080,
+      "aspectRatio": "16:9",
+      "description": "Dramatic Neon Cyber-Vector key art of a high-speed orbital drone tethered by a cyan/gold beam whipping around a cosmic anchor hub amid glowing crystals and pinball rings."
+    },
+    {
+      "id": "clay-keyart",
+      "path": "/assets/ui/clay-keyart.png",
+      "themeId": "clay-world",
+      "width": 1920,
+      "height": 1080,
+      "aspectRatio": "16:9",
+      "description": "Tactile 3D plasticine claymation outer-space key art inspired by Platypus and StarDrone featuring a chunky tangerine-yellow clay spacecraft tethered by a glowing braided energy cord whipping around a clay cosmic anchor hub amid cratered purple-terracotta clay asteroids, striped clay rails, clay crystal gems, and a coral-orange clay splash burst."
+    },
+    {
+      "id": "favicon",
+      "path": "/assets/ui/favicon.svg",
+      "width": 64,
+      "height": 64,
+      "format": "svg",
+      "description": "Crisp 64x64 neon vector icon of an orbital drone tethered to an anchor ring."
+    }
+  ]
+}

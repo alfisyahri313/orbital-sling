@@ -1,0 +1,92 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="80" height="80" viewBox="0 0 80 80" fill="none">
+  <defs>
+    <radialGradient id="prismAura" cx="50%" cy="50%" r="50%">
+      <stop offset="0%" stop-color="#ff3cac" stop-opacity="0.52" />
+      <stop offset="48%" stop-color="#38e8ff" stop-opacity="0.22" />
+      <stop offset="100%" stop-color="#38e8ff" stop-opacity="0" />
+    </radialGradient>
+    <linearGradient id="prismFacetTL" x1="20" y1="16" x2="40" y2="40" gradientUnits="userSpaceOnUse">
+      <stop offset="0%" stop-color="#ffffff" />
+      <stop offset="50%" stop-color="#7ef2ff" />
+      <stop offset="100%" stop-color="#38e8ff" />
+    </linearGradient>
+    <linearGradient id="prismFacetTR" x1="40" y1="16" x2="60" y2="40" gradientUnits="userSpaceOnUse">
+      <stop offset="0%" stop-color="#ff99dc" />
+      <stop offset="60%" stop-color="#ff3cac" />
+      <stop offset="100%" stop-color="#c026d3" />
+    </linearGradient>
+    <linearGradient id="prismFacetBL" x1="20" y1="40" x2="40" y2="64" gradientUnits="userSpaceOnUse">
+      <stop offset="0%" stop-color="#38e8ff" />
+      <stop offset="100%" stop-color="#0ea5e9" />
+    </linearGradient>
+    <linearGradient id="prismFacetBR" x1="40" y1="40" x2="60" y2="64" gradientUnits="userSpaceOnUse">
+      <stop offset="0%" stop-color="#db2777" />
+      <stop offset="100%" stop-color="#4c0938" />
+    </linearGradient>
+    <linearGradient id="bracketMetal" x1="10" y1="10" x2="70" y2="70" gradientUnits="userSpaceOnUse">
+      <stop offset="0%" stop-color="#1b2b52" />
+      <stop offset="50%" stop-color="#0c1228" />
+      <stop offset="100%" stop-color="#2a113b" />
+    </linearGradient>
+    <radialGradient id="prismCoreGlow" cx="50%" cy="50%" r="50%">
+      <stop offset="0%" stop-color="#ffffff" />
+      <stop offset="45%" stop-color="#ff7ad0" />
+      <stop offset="80%" stop-color="#38e8ff" stop-opacity="0.55" />
+      <stop offset="100%" stop-color="#38e8ff" stop-opacity="0" />
+    </radialGradient>
+  </defs>
+
+  <!-- Dual-tone neon crystal aura -->
+  <circle cx="40" cy="40" r="38" fill="url(#prismAura)" />
+
+  <!-- Subtle destructible target lock ring -->
+  <circle cx="40" cy="40" r="34" stroke="#ff3cac" stroke-width="1" stroke-dasharray="5 7" opacity="0.45" />
+
+  <!-- Six segmented geometric hex shield brackets (gapped to read as breakable armor) -->
+  <g stroke-linejoin="miter">
+    <!-- Top bracket -->
+    <polygon points="31,9 49,9 45.5,15.5 34.5,15.5" fill="url(#bracketMetal)" stroke="#38e8ff" stroke-width="1.6" />
+    <!-- Bottom bracket -->
+    <polygon points="31,71 49,71 45.5,64.5 34.5,64.5" fill="url(#bracketMetal)" stroke="#38e8ff" stroke-width="1.6" />
+    <!-- Top-Right bracket -->
+    <polygon points="55.5,12.8 68,31.5 61.5,33.5 52,19" fill="url(#bracketMetal)" stroke="#ff3cac" stroke-width="1.6" />
+    <!-- Bottom-Right bracket -->
+    <polygon points="68,48.5 55.5,67.2 52,61 61.5,46.5" fill="url(#bracketMetal)" stroke="#38e8ff" stroke-width="1.6" />
+    <!-- Bottom-Left bracket -->
+    <polygon points="24.5,67.2 12,48.5 18.5,46.5 28,61" fill="url(#bracketMetal)" stroke="#ff3cac" stroke-width="1.6" />
+    <!-- Top-Left bracket -->
+    <polygon points="12,31.5 24.5,12.8 28,19 18.5,33.5" fill="url(#bracketMetal)" stroke="#38e8ff" stroke-width="1.6" />
+  </g>
+
+  <!-- Glowing energy fracture ticks in the shield gaps -->
+  <g stroke="#ffd166" stroke-width="1.4" stroke-linecap="round" opacity="0.85">
+    <line x1="27.5" y1="12" x2="30" y2="17" />
+    <line x1="52.5" y1="12" x2="50" y2="17" />
+    <line x1="68" y1="40" x2="62" y2="40" />
+    <line x1="12" y1="40" x2="18" y2="40" />
+    <line x1="27.5" y1="68" x2="30" y2="63" />
+    <line x1="52.5" y1="68" x2="50" y2="63" />
+  </g>
+
+  <!-- Outer crystal plasma bloom -->
+  <polygon points="40,16 61,40 40,64 19,40" fill="none" stroke="#ff3cac" stroke-width="5.5" stroke-linejoin="round" opacity="0.32" />
+
+  <!-- Armored faceted crystal body (hex-beveled diamond) -->
+  <polygon points="40,17 20,40 40,40" fill="url(#prismFacetTL)" />
+  <polygon points="40,17 60,40 40,40" fill="url(#prismFacetTR)" />
+  <polygon points="40,63 20,40 40,40" fill="url(#prismFacetBL)" />
+  <polygon points="40,63 60,40 40,40" fill="url(#prismFacetBR)" />
+
+  <!-- Secondary internal refraction facets & fracture lines -->
+  <polygon points="40,25 52,40 40,55 28,40" fill="#ffffff" fill-opacity="0.2" stroke="#ffffff" stroke-width="1.1" />
+  <line x1="23" y1="40" x2="57" y2="40" stroke="#e0fbff" stroke-width="1" opacity="0.7" />
+  <line x1="40" y1="19" x2="40" y2="61" stroke="#ffd6ef" stroke-width="1" opacity="0.7" />
+
+  <!-- Razor white outer crystal outline -->
+  <polygon points="40,17 60,40 40,63 20,40" fill="none" stroke="#ffffff" stroke-width="1.8" stroke-linejoin="miter" />
+
+  <!-- Incandescent magenta/cyan core -->
+  <circle cx="40" cy="40" r="11" fill="url(#prismCoreGlow)" />
+  <polygon points="40,33 46.5,40 40,47 33.5,40" fill="#ffffff" stroke="#38e8ff" stroke-width="1.2" />
+  <circle cx="40" cy="40" r="2.8" fill="#ff3cac" />
+</svg>

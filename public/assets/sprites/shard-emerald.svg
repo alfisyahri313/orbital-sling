@@ -1,0 +1,39 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="48" height="48" viewBox="0 0 48 48" fill="none">
+  <defs>
+    <radialGradient id="shardEmAura" cx="50%" cy="50%" r="50%">
+      <stop offset="0%" stop-color="#7dffb3" stop-opacity="0.52" />
+      <stop offset="55%" stop-color="#10b981" stop-opacity="0.18" />
+      <stop offset="100%" stop-color="#7dffb3" stop-opacity="0" />
+    </radialGradient>
+    <linearGradient id="shardEmTop" x1="12" y1="6" x2="28" y2="24" gradientUnits="userSpaceOnUse">
+      <stop offset="0%" stop-color="#ffffff" />
+      <stop offset="100%" stop-color="#b8ffd6" />
+    </linearGradient>
+    <linearGradient id="shardEmDeep" x1="24" y1="24" x2="34" y2="42" gradientUnits="userSpaceOnUse">
+      <stop offset="0%" stop-color="#10b981" />
+      <stop offset="100%" stop-color="#064e3b" />
+    </linearGradient>
+  </defs>
+
+  <!-- Soft neon crystal bloom -->
+  <circle cx="24" cy="24" r="22" fill="url(#shardEmAura)" />
+
+  <!-- Outer crystal glow stroke -->
+  <polygon points="24,5 36,24 24,43 12,24" fill="none" stroke="#7dffb3" stroke-width="4" stroke-linejoin="round" opacity="0.28" />
+
+  <!-- Faceted crystal body -->
+  <polygon points="24,6 13,24 24,24" fill="url(#shardEmTop)" />
+  <polygon points="24,6 35,24 24,24" fill="#7dffb3" />
+  <polygon points="24,42 13,24 24,24" fill="#34d399" />
+  <polygon points="24,42 35,24 24,24" fill="url(#shardEmDeep)" />
+
+  <!-- Inner beveled refraction facet -->
+  <polygon points="24,13 30,24 24,35 18,24" fill="#ffffff" fill-opacity="0.26" stroke="#e2ffef" stroke-width="0.9" />
+
+  <!-- Outer razor specular edge -->
+  <polygon points="24,6 35,24 24,42 13,24" fill="none" stroke="#ffffff" stroke-width="1.4" stroke-linejoin="miter" />
+
+  <!-- Center glint & top sparkle -->
+  <polygon points="24,18 26.5,24 24,30 21.5,24" fill="#ffffff" opacity="0.92" />
+  <circle cx="24" cy="6" r="1.4" fill="#ffffff" />
+</svg>

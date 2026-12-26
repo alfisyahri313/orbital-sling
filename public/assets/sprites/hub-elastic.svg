@@ -1,0 +1,62 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="96" height="96" viewBox="0 0 96 96" fill="none">
+  <defs>
+    <radialGradient id="hubElAura" cx="50%" cy="50%" r="50%">
+      <stop offset="0%" stop-color="#ff3cac" stop-opacity="0.5" />
+      <stop offset="55%" stop-color="#a855f7" stop-opacity="0.18" />
+      <stop offset="100%" stop-color="#ff3cac" stop-opacity="0" />
+    </radialGradient>
+    <linearGradient id="hubElEdge" x1="12" y1="12" x2="84" y2="84" gradientUnits="userSpaceOnUse">
+      <stop offset="0%" stop-color="#ff99d6" />
+      <stop offset="50%" stop-color="#ff3cac" />
+      <stop offset="100%" stop-color="#c026d3" />
+    </linearGradient>
+    <linearGradient id="hubElFill" x1="18" y1="18" x2="78" y2="78" gradientUnits="userSpaceOnUse">
+      <stop offset="0%" stop-color="#310c32" />
+      <stop offset="50%" stop-color="#14071d" />
+      <stop offset="100%" stop-color="#2b0c2f" />
+    </linearGradient>
+    <radialGradient id="hubElCore" cx="50%" cy="50%" r="50%">
+      <stop offset="0%" stop-color="#ffffff" />
+      <stop offset="44%" stop-color="#ff5ec4" />
+      <stop offset="100%" stop-color="#ff3cac" stop-opacity="0" />
+    </radialGradient>
+  </defs>
+
+  <!-- Neon magenta aura -->
+  <circle cx="48" cy="48" r="45" fill="url(#hubElAura)" />
+
+  <!-- Outer elastic tension arcs (slingshot kinetic brackets) -->
+  <path d="M58 14 A35 35 0 0 1 82 38" stroke="#ff3cac" stroke-width="1.8" stroke-linecap="round" opacity="0.6" />
+  <path d="M82 58 A35 35 0 0 1 58 82" stroke="#ff3cac" stroke-width="1.8" stroke-linecap="round" opacity="0.6" />
+  <path d="M38 82 A35 35 0 0 1 14 58" stroke="#ff3cac" stroke-width="1.8" stroke-linecap="round" opacity="0.6" />
+  <path d="M14 38 A35 35 0 0 1 38 14" stroke="#ff3cac" stroke-width="1.8" stroke-linecap="round" opacity="0.6" />
+
+  <!-- Outer diamond bloom -->
+  <polygon points="85,48 48,85 11,48 48,11"
+           fill="none" stroke="#ff3cac" stroke-width="6.5" stroke-linejoin="round" opacity="0.28" />
+
+  <!-- Main elastic diamond slingshot chassis -->
+  <polygon points="85,48 48,85 11,48 48,11"
+           fill="url(#hubElFill)" stroke="url(#hubElEdge)" stroke-width="3" stroke-linejoin="miter" />
+
+  <!-- Inner hyper-elastic recoil chevrons -->
+  <polygon points="72,48 48,72 24,48 48,24"
+           fill="#ff3cac" fill-opacity="0.16" stroke="#ff85d0" stroke-width="1.6" />
+  <polyline points="62,38 52,48 62,58" stroke="#ffd166" stroke-width="1.5" stroke-linecap="round" opacity="0.85" />
+  <polyline points="34,38 44,48 34,58" stroke="#ffd166" stroke-width="1.5" stroke-linecap="round" opacity="0.85" />
+  <polyline points="38,34 48,44 58,34" stroke="#ff99d6" stroke-width="1.3" stroke-linecap="round" opacity="0.7" />
+  <polyline points="38,62 48,52 58,62" stroke="#ff99d6" stroke-width="1.3" stroke-linecap="round" opacity="0.7" />
+
+  <!-- Cardinal slingshot anchor pins -->
+  <g fill="#ffffff" stroke="#ff3cac" stroke-width="1.5">
+    <circle cx="85" cy="48" r="3.4" />
+    <circle cx="48" cy="85" r="3.4" />
+    <circle cx="11" cy="48" r="3.4" />
+    <circle cx="48" cy="11" r="3.4" />
+  </g>
+
+  <!-- Central slingshot core -->
+  <circle cx="48" cy="48" r="15.5" fill="url(#hubElCore)" />
+  <polygon points="58,48 48,58 38,48 48,38" fill="#1e0824" stroke="#ffffff" stroke-width="1.8" />
+  <circle cx="48" cy="48" r="4.8" fill="#ffffff" />
+</svg>

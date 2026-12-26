@@ -1,0 +1,131 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no, viewport-fit=cover" />
+    <title>ORBITAL SLING — 2.5D Clay Cosmos &amp; Neon Arcade</title>
+    <link rel="icon" type="image/svg+xml" href="./assets/ui/favicon.svg" />
+  </head>
+  <body>
+    <div id="app">
+      <canvas id="game-canvas-3d"></canvas>
+      <canvas id="game-canvas"></canvas>
+
+      <!-- Minimalist Cyber-Vector HUD -->
+      <header class="hud-top">
+        <div class="hud-block hud-score">
+          <span class="hud-label">SCORE</span>
+          <span id="hud-score-val" class="hud-value">0</span>
+        </div>
+
+        <div class="hud-block hud-center">
+          <div class="shield-row">
+            <span class="hud-label">SHIELD</span>
+            <span id="hud-shield-val" class="hud-value cyan">100</span>
+            <span class="divider">/</span>
+            <span id="hud-speed-val" class="hud-value gold">0 u/s</span>
+          </div>
+          <div class="bar-track">
+            <div id="hud-shield-bar" class="bar-fill shield-fill"></div>
+          </div>
+          <div class="bar-track pulse-track">
+            <div id="hud-pulse-bar" class="bar-fill pulse-fill"></div>
+          </div>
+        </div>
+
+        <div class="hud-block hud-timer">
+          <span class="hud-label">TIME</span>
+          <span id="hud-timer-val" class="hud-value">00:00.00</span>
+        </div>
+      </header>
+
+      <!-- Room Switcher & Quick Controls -->
+      <div class="hud-toolbar">
+        <div id="room-tabs" class="room-tabs" role="tablist" aria-label="Arenas">
+          <button class="tab-btn active" data-room="0">1 · Slingshot Park</button>
+          <button class="tab-btn" data-room="1">2 · Pinball Gauntlet</button>
+          <button class="tab-btn" data-room="2">3 · Star Loop</button>
+        </div>
+        <div class="tool-actions">
+          <button id="btn-theme" class="icon-btn theme-btn" title="Switch Visual Theme (C)">🎨 Clay</button>
+          <button id="btn-editor" class="icon-btn editor-btn" title="Open Map Level Designer (E)">✎ Map Editor</button>
+          <button id="btn-view" class="icon-btn active-toggle" title="Toggle 2.5D / 2D View (V)">◈ 2.5D</button>
+          <button id="btn-reset" class="icon-btn" title="Restart Arena (R)">↻ Reset</button>
+          <button id="btn-tuning" class="icon-btn" title="Live Physics Tuning (T)">⚙ Tune</button>
+          <button id="btn-bgm" class="icon-btn active-toggle" title="Toggle Synthwave BGM (B)">♪ BGM</button>
+          <button id="btn-mute" class="icon-btn" title="Mute All Audio (M)">🔊 Audio</button>
+        </div>
+      </div>
+
+      <!-- Non-Blocking Ready / Title Key Art Card -->
+      <section id="ready-card" class="ready-card" aria-live="polite">
+        <img
+          id="ready-card-art"
+          class="ready-card-art"
+          src="./assets/ui/clay-keyart.png"
+          alt=""
+          aria-hidden="true"
+        />
+        <div class="ready-card-scrim"></div>
+        <div class="ready-card-content">
+          <div class="ready-kicker">ORBITAL SLING</div>
+          <h1 id="ready-arena-title" class="ready-title">1 · SLINGSHOT PARK</h1>
+          <p id="ready-arena-subtitle" class="ready-subtitle">
+            Test Standard (Cyan), Capacitor (Gold), and Elastic (Magenta) hubs
+          </p>
+          <div class="ready-cta">AIM WITH MOUSE — CLICK OR PRESS SPACE TO LAUNCH</div>
+        </div>
+      </section>
+
+      <!-- Bottom Objective & Controls Strip -->
+      <footer class="hud-bottom">
+        <div id="hud-combo" class="combo-banner hidden">LINE COMBO 0</div>
+        <div id="hud-objective" class="objective-text">0 shards remaining</div>
+        <div class="controls-hint">
+          <span><kbd>LMB</kbd> / <kbd>Space</kbd> Tether &amp; Rail-Snap</span>
+          <span><kbd>RMB</kbd> / <kbd>Shift</kbd> Reel-In / Pulse / Overclock</span>
+          <span><kbd>C</kbd> Theme</span>
+          <span><kbd>E</kbd> Map Editor</span>
+          <span><kbd>V</kbd> 2.5D/2D</span>
+          <span><kbd>B</kbd> BGM</span>
+          <span><kbd>M</kbd> Mute</span>
+          <span><kbd>R</kbd> Reset</span>
+        </div>
+      </footer>
+
+      <!-- Touch-Only Secondary Action Button (Reel-In / Pulse / Rail Overclock) -->
+      <button
+        id="btn-touch-secondary"
+        class="touch-secondary-btn"
+        type="button"
+        aria-label="Reel-In, Pulse, or Rail Overclock"
+      >
+        ⚡ REEL / PULSE
+      </button>
+
+      <!-- Phase 1 Live Physics Tuning Panel -->
+      <aside id="tuning-panel" class="tuning-panel hidden" aria-label="Physics Tuning">
+        <div class="tuning-header">
+          <h3>PHYSICS TUNING (TOY LAB)</h3>
+          <button id="btn-tuning-close" class="close-btn">✕</button>
+        </div>
+        <div id="tuning-controls" class="tuning-body"></div>
+        <div class="tuning-footer">
+          <button id="btn-tuning-reset" class="secondary-btn">Reset Defaults</button>
+        </div>
+      </aside>
+
+      <!-- Stage Clear / Intro Toast -->
+      <div id="stage-banner" class="stage-banner hidden">
+        <div id="banner-title" class="banner-title">ARENA CLEARED</div>
+        <div id="banner-stats" class="banner-stats"></div>
+        <div class="banner-actions">
+          <button id="btn-banner-retry" class="primary-btn">Replay (R)</button>
+          <button id="btn-banner-next" class="secondary-btn">Next Test Arena →</button>
+        </div>
+      </div>
+    </div>
+
+    <script type="module" src="/src/main.ts"></script>
+  </body>
+</html>
