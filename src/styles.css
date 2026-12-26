@@ -694,9 +694,16 @@ kbd {
   }
 
   .hud-bottom {
-    bottom: max(18px, env(safe-area-inset-bottom));
-    max-width: calc(100vw - 252px);
+    bottom: calc(max(14px, env(safe-area-inset-bottom)) + 112px);
+    max-width: calc(100vw - 24px);
     text-align: center;
+  }
+
+  .touch-secondary-btn {
+    padding: 12px 14px;
+    min-width: 112px;
+    min-height: 48px;
+    font-size: 10.5px;
   }
 
   .combo-banner {
