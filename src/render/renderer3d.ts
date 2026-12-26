@@ -3,6 +3,7 @@ import type { GameSimulation } from '../core/simulation';
 import type { Hub, MagRail, ThemeId, WallSegment } from '../core/types';
 import { dist, len, type Vec2 } from '../core/math';
 import { DEFAULT_THEME_ID, getTheme, type VisualThemeSpec } from '../themes/themes';
+import { TOY_ARENAS } from '../levels/arenas';
 import type { AssetLoader } from './assetLoader';
 
 interface HubVisual {
@@ -914,11 +915,12 @@ export class GameRenderer3D {
     const b = sim.arena.bounds;
     const centerX = (b.minX + b.maxX) * 0.5;
     const centerY = -(b.minY + b.maxY) * 0.5;
-    const texKey: 'arena-nebula-1' | 'arena-nebula-2' | 'clay-diorama-1' = isClay
-      ? 'clay-diorama-1'
-      : sim.arena.id === 'slingshot-park'
-      ? 'arena-nebula-1'
-      : 'arena-nebula-2';
+    const usePrimary = sim.arena.id === TOY_ARENAS[0]?.id;
+    const desiredKey = usePrimary ? theme.backdropKey : theme.altBackdropKey;
+    const texKey: 'arena-nebula-1' | 'arena-nebula-2' | 'clay-diorama-1' =
+      desiredKey === 'clay-diorama-1' || desiredKey === 'arena-nebula-1' || desiredKey === 'arena-nebula-2'
+        ? desiredKey
+        : 'clay-diorama-1';
     this.backdropMat.map = this.backdropTextures[texKey];
     this.backdropMat.opacity = isClay ? 0.82 : 0.62;
     this.backdropMat.needsUpdate = true;

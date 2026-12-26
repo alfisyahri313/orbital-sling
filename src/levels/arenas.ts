@@ -3,13 +3,20 @@ import type { Vec2 } from '../core/math';
 
 const SHARD_PALETTE = ['#38e8ff', '#7dffb3', '#ffd166', '#ff3cac', '#a78bfa'];
 
-function polygonWalls(points: Vec2[], kind: 'safe' | 'hazard', closed = true, spikeSide: 1 | -1 = 1): WallSegment[] {
+function polygonWalls(
+  points: Vec2[],
+  kind: 'safe' | 'hazard' = 'safe',
+  closed = true,
+  spikeSide: 1 | -1 = 1,
+  hazardIndices?: Set<number>
+): WallSegment[] {
   const segs: WallSegment[] = [];
   const count = closed ? points.length : points.length - 1;
   for (let i = 0; i < count; i++) {
     const a = points[i];
     const b = points[(i + 1) % points.length];
-    segs.push({ a, b, kind, spikeSide });
+    const segKind = hazardIndices?.has(i) ? 'hazard' : kind;
+    segs.push({ a, b, kind: segKind, spikeSide });
   }
   return segs;
 }
@@ -40,7 +47,7 @@ function rotatePoint(p: Vec2, angle: number): Vec2 {
   };
 }
 
-function catmullRomPoints(controlPoints: Vec2[], subdivisionsPerSpan = 6): Vec2[] {
+function catmullRomPoints(controlPoints: Vec2[], subdivisionsPerSpan = 5): Vec2[] {
   if (controlPoints.length < 2) return controlPoints.map((p) => ({ ...p }));
   const out: Vec2[] = [];
   const n = controlPoints.length;
@@ -113,25 +120,6 @@ function arcShardsAndGuides(
   return { shards, guides };
 }
 
-function lineShards(
-  idPrefix: string,
-  a: Vec2,
-  b: Vec2,
-  count: number
-): Omit<Shard, 'collected' | 'collectAnim'>[] {
-  const out: Omit<Shard, 'collected' | 'collectAnim'>[] = [];
-  for (let i = 0; i < count; i++) {
-    const t = count === 1 ? 0.5 : i / (count - 1);
-    out.push({
-      id: `${idPrefix}_l${i}`,
-      pos: { x: a.x + (b.x - a.x) * t, y: a.y + (b.y - a.y) * t },
-      color: SHARD_PALETTE[i % SHARD_PALETTE.length],
-      value: 25,
-    });
-  }
-  return out;
-}
-
 function polylineShards(
   idPrefix: string,
   points: Vec2[],
@@ -171,536 +159,583 @@ function polylineShards(
   return out;
 }
 
-function buildSlingshotPark(): ArenaDefinition {
-  // ~3600 x 2200 open sandbox with sweeping Mag-Rails, Hyper-Ring highways, and Tether-Slice Prisms
-  const outer = polygonWalls(
-    [
-      { x: -1560, y: -1040 },
-      { x: 1560, y: -1040 },
-      { x: 1760, y: -760 },
-      { x: 1760, y: 760 },
-      { x: 1560, y: 1040 },
-      { x: -1560, y: 1040 },
-      { x: -1760, y: 760 },
-      { x: -1760, y: -760 },
-    ],
-    'safe'
-  );
-
-  // Two compact island baffles far apart for playful high-speed slingshots
-  const islandLeft = polygonWalls(
-    [
-      { x: -530, y: -95 },
-      { x: -410, y: -35 },
-      { x: -460, y: 100 },
-      { x: -580, y: 30 },
-    ],
-    'safe'
-  );
-
-  const islandRight = polygonWalls(
-    [
-      { x: 530, y: -95 },
-      { x: 585, y: 40 },
-      { x: 455, y: 95 },
-      { x: 415, y: -40 },
-    ],
-    'safe'
-  );
-
-  // Two short outer red hazard strips on top/bottom center walls
-  const hazards: WallSegment[] = [
-    { a: { x: -240, y: -1032 }, b: { x: 240, y: -1032 }, kind: 'hazard', spikeSide: 1 },
-    { a: { x: 240, y: 1032 }, b: { x: -240, y: 1032 }, kind: 'hazard', spikeSide: 1 },
+/**
+ * Arena 1: 1 · Clay Orbit (Grand Figure-8 Cosmic Roller-Coaster in Clay Cosmos)
+ * Flow-first design: Spawn -> Starter Curved Mag-Rail -> Left Loop Hub -> Central Hyper-Ring
+ * -> Central Capacitor Hub (2 Tether-Slice Prisms) -> Right Elastic Hub + Pinball Chicane
+ * -> Bottom-Right Recovery Mag-Rail -> Cross-over -> Left Return Hub -> Starter Rail!
+ */
+function buildClayOrbit(): ArenaDefinition {
+  // Clockwise perimeter (~3680 x 2160) so spikeSide: 1 points strictly INWARD
+  // Hazard indices: 4 (far top-right accent) and 12 (far bottom-left accent)
+  const outerPoints: Vec2[] = [
+    { x: -1480, y: -1080 }, // 0
+    { x: -520, y: -1080 },  // 1
+    { x: 0, y: -930 },      // 2  gentle top figure-8 waist
+    { x: 520, y: -1080 },   // 3
+    { x: 960, y: -1080 },   // 4 -> 5: short top-right outer spike accent
+    { x: 1380, y: -1080 },  // 5
+    { x: 1840, y: -680 },   // 6
+    { x: 1840, y: 680 },    // 7
+    { x: 1480, y: 1080 },   // 8
+    { x: 520, y: 1080 },    // 9
+    { x: 0, y: 930 },       // 10 gentle bottom figure-8 waist
+    { x: -520, y: 1080 },   // 11
+    { x: -960, y: 1080 },   // 12 -> 13: short bottom-left outer spike accent
+    { x: -1380, y: 1080 },  // 13
+    { x: -1840, y: 680 },   // 14
+    { x: -1840, y: -680 },  // 15
   ];
 
-  const magRails: MagRail[] = [
-    {
-      id: 'mr_west_arc',
-      points: cubicBezierPoints(
-        { x: -1500, y: 380 },
-        { x: -1580, y: -160 },
-        { x: -1380, y: -780 },
-        { x: -780, y: -860 },
-        10
-      ),
-      boostSpeed: 1080,
-      width: 34,
-      color: '#38e8ff',
-    },
-    {
-      id: 'mr_east_arc',
-      points: cubicBezierPoints(
-        { x: 760, y: -860 },
-        { x: 1380, y: -800 },
-        { x: 1580, y: -220 },
-        { x: 1520, y: 320 },
-        10
-      ),
-      boostSpeed: 1120,
-      width: 34,
-      color: '#38e8ff',
-    },
-    {
-      id: 'mr_south_east',
-      points: cubicBezierPoints(
-        { x: 1460, y: 520 },
-        { x: 1280, y: 860 },
-        { x: 860, y: 900 },
-        { x: 380, y: 860 },
-        8
-      ),
-      boostSpeed: 1100,
-      width: 34,
-      color: '#ff3cac',
-    },
-    {
-      id: 'mr_south_west',
-      points: cubicBezierPoints(
-        { x: -380, y: 860 },
-        { x: -880, y: 900 },
-        { x: -1320, y: 820 },
-        { x: -1490, y: 540 },
-        8
-      ),
-      boostSpeed: 1100,
-      width: 34,
-      color: '#ffd166',
-    },
-  ];
+  const walls = polygonWalls(outerPoints, 'safe', true, 1, new Set([4, 12]));
 
-  const arc1 = arcShardsAndGuides('p1', -880, -340, 210, -155, 75, 6, 8);
-  const arc2 = arcShardsAndGuides('p2', 0, -490, 195, 165, 15, 6, 8);
-  const arc3 = arcShardsAndGuides('p3', 880, -340, 210, -110, 120, 6, 8);
-  const arc4 = arcShardsAndGuides('p4', 0, 490, 195, -20, 200, 6, 8);
-
+  // Master Figure-8 golden trajectory designed FIRST
   const flowPath = catmullRomPoints(
     [
-      { x: -1180, y: 300 },
-      { x: -1040, y: 50 },
-      { x: -1040, y: -420 },
-      { x: -720, y: -640 },
-      { x: -420, y: -720 },
-      { x: 0, y: -690 },
-      { x: 420, y: -720 },
-      { x: 960, y: -560 },
-      { x: 1380, y: -180 },
-      { x: 1220, y: 460 },
-      { x: 860, y: 690 },
-      { x: 420, y: 740 },
-      { x: 0, y: 685 },
-      { x: -240, y: 320 },
+      { x: -1500, y: 240 },
+      { x: -1580, y: -220 },
+      { x: -1360, y: -700 },
+      { x: -920, y: -740 },
+      { x: -720, y: -380 },
+      { x: -460, y: -120 },
       { x: 0, y: 0 },
-      { x: 260, y: 260 },
-      { x: -160, y: 660 },
-      { x: -420, y: 740 },
-      { x: -960, y: 680 },
-      { x: -1460, y: 420 },
-      { x: -1480, y: -180 },
-      { x: -1140, y: -740 },
+      { x: 460, y: -140 },
+      { x: 920, y: -380 },
+      { x: 1200, y: -120 },
+      { x: 1120, y: 280 },
+      { x: 1360, y: 680 },
+      { x: 840, y: 800 },
+      { x: 380, y: 540 },
+      { x: 0, y: 260 },
+      { x: -460, y: 240 },
+      { x: -920, y: 560 },
+      { x: -1360, y: 580 },
+      { x: -1500, y: 240 },
     ],
     4
   );
 
-  return {
-    id: 'slingshot-park',
-    name: '1 · Slingshot Park',
-    subtitle: 'Open-scale playground — ride Mag-Rails, blast Hyper-Rings, slice Prism Targets',
-    themeId: 'clay-world',
-    bounds: { minX: -1820, minY: -1100, maxX: 1820, maxY: 1100 },
-    spawn: { x: -1180, y: 300 },
-    spawnAngle: -1.04,
-    parTimeSec: 36,
-    hubs: [
-      { id: 'h1', pos: { x: -880, y: -340 }, radius: 24, latchRadius: 340, type: 'standard' },
-      { id: 'h2', pos: { x: 0, y: -490 }, radius: 26, latchRadius: 350, type: 'capacitor' },
-      { id: 'h3', pos: { x: 880, y: -340 }, radius: 24, latchRadius: 340, type: 'standard' },
-      { id: 'h4', pos: { x: 960, y: 380 }, radius: 24, latchRadius: 340, type: 'elastic' },
-      { id: 'h5', pos: { x: 0, y: 490 }, radius: 24, latchRadius: 340, type: 'standard' },
-      { id: 'h6', pos: { x: -900, y: 440 }, radius: 24, latchRadius: 340, type: 'elastic' },
-      { id: 'h7', pos: { x: 0, y: 0 }, radius: 26, latchRadius: 350, type: 'capacitor' },
-    ],
-    walls: [...outer, ...islandLeft, ...islandRight, ...hazards],
-    bumpers: [
-      { id: 'b1', pos: { x: -1200, y: -560 }, radius: 34 },
-      { id: 'b2', pos: { x: 1220, y: -540 }, radius: 34 },
-      { id: 'b3', pos: { x: 1240, y: 540 }, radius: 34 },
-      { id: 'b4', pos: { x: -1240, y: 600 }, radius: 34 },
-    ],
-    magRails,
-    boostRings: [
-      { id: 'br_1', pos: { x: -1040, y: 50 }, angle: -1.04, radius: 44, boostSpeed: 1180 },
-      { id: 'br_2', pos: { x: -420, y: -720 }, angle: 0, radius: 46, boostSpeed: 1240 },
-      { id: 'br_3', pos: { x: 420, y: -720 }, angle: 0, radius: 46, boostSpeed: 1240 },
-      { id: 'br_4', pos: { x: 420, y: 740 }, angle: Math.PI, radius: 46, boostSpeed: 1240 },
-      { id: 'br_5', pos: { x: -420, y: 740 }, angle: Math.PI, radius: 46, boostSpeed: 1240 },
-    ],
-    prisms: [
-      { id: 'pr_1', pos: { x: -750, y: -155 }, radius: 25 },
-      { id: 'pr_2', pos: { x: -1020, y: -500 }, radius: 25 },
-      { id: 'pr_3', pos: { x: 0, y: -255 }, radius: 26 },
-      { id: 'pr_4', pos: { x: 750, y: -155 }, radius: 25 },
-      { id: 'pr_5', pos: { x: 820, y: 245 }, radius: 25 },
-      { id: 'pr_6', pos: { x: 0, y: 255 }, radius: 26 },
-    ],
-    shards: [
-      ...arc1.shards,
-      ...arc2.shards,
-      ...arc3.shards,
-      ...arc4.shards,
-      ...polylineShards('r1', magRails[0].points, 5),
-      ...polylineShards('r2', magRails[1].points, 5),
-      ...lineShards('mid', { x: -340, y: 0 }, { x: 340, y: 0 }, 4),
-    ],
-    guides: [...arc1.guides, ...arc2.guides, ...arc3.guides, ...arc4.guides],
-    flowPath,
-  };
-}
-
-function buildPinballGauntlet(): ArenaDefinition {
-  // ~4600 x 2100 sweeping S-curve highway with long Mag-Rail chicanes & wide bumper chambers
-  const topWall: Vec2[] = [
-    { x: -2220, y: -340 },
-    { x: -1540, y: -960 },
-    { x: -360, y: -960 },
-    { x: 380, y: -340 },
-    { x: 1180, y: -960 },
-    { x: 2100, y: -800 },
-    { x: 2260, y: 0 },
-  ];
-
-  const bottomWall: Vec2[] = [
-    { x: 2260, y: 0 },
-    { x: 2100, y: 800 },
-    { x: 1080, y: 920 },
-    { x: 280, y: 420 },
-    { x: -520, y: 960 },
-    { x: -1680, y: 860 },
-    { x: -2220, y: 340 },
-    { x: -2220, y: -340 },
-  ];
-
-  const walls: WallSegment[] = [
-    ...polygonWalls(topWall, 'safe', false),
-    ...polygonWalls(bottomWall, 'safe', false),
-    // Well-spaced outer spike hazards on high-risk apex walls
-    { a: { x: -1400, y: -948 }, b: { x: -500, y: -948 }, kind: 'hazard', spikeSide: 1 },
-    { a: { x: 1260, y: -938 }, b: { x: 1980, y: -810 }, kind: 'hazard', spikeSide: 1 },
-    { a: { x: -620, y: 948 }, b: { x: -1540, y: 865 }, kind: 'hazard', spikeSide: 1 },
-    { a: { x: 1980, y: 798 }, b: { x: 1180, y: 902 }, kind: 'hazard', spikeSide: 1 },
-  ];
-
+  // Curved Mag-Rails: starter roller-coaster + forgiving top & bottom recovery rails
   const magRails: MagRail[] = [
     {
-      id: 'gmr_entry',
+      id: 'co_rail_start',
       points: cubicBezierPoints(
-        { x: -1960, y: -120 },
-        { x: -1660, y: -640 },
-        { x: -1080, y: -740 },
-        { x: -460, y: -600 },
+        { x: -1520, y: 80 },
+        { x: -1620, y: -340 },
+        { x: -1400, y: -780 },
+        { x: -920, y: -760 },
+        10
+      ),
+      boostSpeed: 1100,
+      width: 34,
+      color: '#ffae19',
+    },
+    {
+      id: 'co_rail_north_rec',
+      points: cubicBezierPoints(
+        { x: -460, y: -790 },
+        { x: 0, y: -670 },
+        { x: 520, y: -790 },
+        { x: 1020, y: -690 },
         10
       ),
       boostSpeed: 1140,
       width: 34,
-      color: '#38e8ff',
+      color: '#4db8ff',
     },
     {
-      id: 'gmr_chicane',
+      id: 'co_rail_se_rec',
       points: cubicBezierPoints(
-        { x: -120, y: -440 },
-        { x: 260, y: -80 },
-        { x: 680, y: -360 },
-        { x: 1180, y: -660 },
+        { x: 1560, y: 380 },
+        { x: 1420, y: 780 },
+        { x: 900, y: 840 },
+        { x: 420, y: 580 },
         10
       ),
-      boostSpeed: 1180,
+      boostSpeed: 1140,
       width: 34,
-      color: '#ffd166',
+      color: '#ff6b9d',
     },
     {
-      id: 'gmr_hairpin',
+      id: 'co_rail_sw_rec',
       points: cubicBezierPoints(
-        { x: 1980, y: 240 },
-        { x: 1800, y: 620 },
-        { x: 1280, y: 690 },
-        { x: 700, y: 540 },
-        10
-      ),
-      boostSpeed: 1160,
-      width: 34,
-      color: '#ff3cac',
-    },
-    {
-      id: 'gmr_south_return',
-      points: cubicBezierPoints(
-        { x: -460, y: 740 },
-        { x: -1040, y: 760 },
-        { x: -1580, y: 690 },
-        { x: -1940, y: 310 },
+        { x: -360, y: 800 },
+        { x: -860, y: 860 },
+        { x: -1380, y: 760 },
+        { x: -1560, y: 380 },
         10
       ),
       boostSpeed: 1120,
       width: 34,
-      color: '#7dffb3',
+      color: '#ffca28',
     },
   ];
 
-  const a1 = arcShardsAndGuides('g1', -1260, -100, 210, -160, 40, 6, 8);
-  const a2 = arcShardsAndGuides('g2', -380, 140, 195, 190, 20, 6, 8);
-  const a3 = arcShardsAndGuides('g3', 1020, -140, 210, -165, 35, 6, 8);
-  const a4 = arcShardsAndGuides('g4', 1760, 0, 205, -120, 120, 7, 9);
-
-  const flowPath = catmullRomPoints(
-    [
-      { x: -1960, y: 150 },
-      { x: -1560, y: 120 },
-      { x: -1420, y: -260 },
-      { x: -1120, y: -420 },
-      { x: -720, y: -280 },
-      { x: -540, y: 140 },
-      { x: -240, y: 280 },
-      { x: 200, y: -120 },
-      { x: 660, y: -60 },
-      { x: 960, y: -360 },
-      { x: 1480, y: -480 },
-      { x: 1920, y: -180 },
-      { x: 1960, y: 220 },
-      { x: 1560, y: 580 },
-      { x: 1020, y: 580 },
-      { x: 520, y: 320 },
-      { x: 80, y: 200 },
-      { x: -460, y: 740 },
-      { x: -1180, y: 720 },
-      { x: -1860, y: 340 },
-    ],
-    4
-  );
+  // Shard arcs aligned cleanly to orbital tangent trajectories
+  const leftArc = arcShardsAndGuides('co_l', -920, -240, 215, -125, 65, 7, 9);
+  const rightArc = arcShardsAndGuides('co_r', 920, -160, 215, -135, 95, 7, 9);
+  const swArc = arcShardsAndGuides('co_sw', -920, 360, 205, -20, 175, 6, 8);
+  const seArc = arcShardsAndGuides('co_se', 820, 380, 200, -50, 145, 5, 7);
+  const centerDiagShards: Omit<Shard, 'collected' | 'collectAnim'>[] = [
+    { id: 'co_c0', pos: { x: -165, y: -165 }, color: SHARD_PALETTE[0], value: 25 },
+    { id: 'co_c1', pos: { x: 165, y: -165 }, color: SHARD_PALETTE[1], value: 25 },
+    { id: 'co_c2', pos: { x: 165, y: 165 }, color: SHARD_PALETTE[2], value: 25 },
+    { id: 'co_c3', pos: { x: -165, y: 165 }, color: SHARD_PALETTE[3], value: 25 },
+  ];
 
   return {
-    id: 'pinball-gauntlet',
-    name: '2 · Pinball Gauntlet',
-    subtitle: 'Grand S-curve highway — Mag-Rail chicanes, pinball chambers, and outer spike zones',
+    id: 'clay-orbit',
+    name: '1 · Clay Orbit',
+    subtitle: 'Grand Figure-8 clay roller-coaster — chain rails, central capacitor & tether-slice prisms',
     themeId: 'clay-world',
-    bounds: { minX: -2300, minY: -1050, maxX: 2300, maxY: 1050 },
-    spawn: { x: -1960, y: 150 },
-    spawnAngle: -0.32,
-    parTimeSec: 40,
+    bounds: { minX: -1900, minY: -1150, maxX: 1900, maxY: 1150 },
+    spawn: { x: -1480, y: 240 },
+    spawnAngle: -1.78,
+    parTimeSec: 28,
     hubs: [
-      { id: 'gh1', pos: { x: -1260, y: -100 }, radius: 24, latchRadius: 340, type: 'standard' },
-      { id: 'gh2', pos: { x: -380, y: 140 }, radius: 24, latchRadius: 340, type: 'elastic' },
-      { id: 'gh3', pos: { x: 260, y: 40 }, radius: 26, latchRadius: 350, type: 'capacitor' },
-      { id: 'gh4', pos: { x: 1020, y: -140 }, radius: 24, latchRadius: 340, type: 'standard' },
-      { id: 'gh5', pos: { x: 1760, y: 0 }, radius: 26, latchRadius: 350, type: 'elastic' },
-      { id: 'gh6', pos: { x: 1020, y: 380 }, radius: 24, latchRadius: 340, type: 'standard' },
+      { id: 'co_h_left', pos: { x: -920, y: -240 }, radius: 24, latchRadius: 340, type: 'standard' },
+      { id: 'co_h_center', pos: { x: 0, y: 0 }, radius: 28, latchRadius: 360, type: 'capacitor' },
+      { id: 'co_h_right', pos: { x: 920, y: -160 }, radius: 26, latchRadius: 350, type: 'elastic' },
+      { id: 'co_h_se', pos: { x: 820, y: 380 }, radius: 24, latchRadius: 340, type: 'standard' },
+      { id: 'co_h_sw', pos: { x: -920, y: 360 }, radius: 24, latchRadius: 340, type: 'standard' },
     ],
     walls,
     bumpers: [
-      { id: 'gb1', pos: { x: -1560, y: 480 }, radius: 34 },
-      { id: 'gb2', pos: { x: -860, y: 500 }, radius: 36 },
-      { id: 'gb3', pos: { x: -80, y: 560 }, radius: 36 },
-      { id: 'gb4', pos: { x: 640, y: 260 }, radius: 36 },
-      { id: 'gb5', pos: { x: 1460, y: -240 }, radius: 34 },
-      { id: 'gb6', pos: { x: 1440, y: 320 }, radius: 34 },
+      { id: 'co_b1', pos: { x: 1470, y: -340 }, radius: 36 },
+      { id: 'co_b2', pos: { x: 1490, y: 110 }, radius: 36 },
+      { id: 'co_b3', pos: { x: 1180, y: 470 }, radius: 34 },
+      { id: 'co_b4', pos: { x: -410, y: -460 }, radius: 34 },
+      { id: 'co_b5', pos: { x: -410, y: 500 }, radius: 34 },
     ],
     magRails,
     boostRings: [
-      { id: 'gbr_1', pos: { x: -1560, y: 120 }, angle: -0.22, radius: 46, boostSpeed: 1200 },
-      { id: 'gbr_2', pos: { x: -720, y: -280 }, angle: 0.32, radius: 46, boostSpeed: 1240 },
-      { id: 'gbr_3', pos: { x: 660, y: -60 }, angle: -0.22, radius: 46, boostSpeed: 1260 },
-      { id: 'gbr_4', pos: { x: 1480, y: -480 }, angle: 0.45, radius: 46, boostSpeed: 1240 },
+      { id: 'co_br_cross_r', pos: { x: -460, y: -120 }, angle: 0.25, radius: 46, boostSpeed: 1220 },
+      { id: 'co_br_east_in', pos: { x: 460, y: -140 }, angle: -0.22, radius: 46, boostSpeed: 1220 },
+      { id: 'co_br_cross_l', pos: { x: -460, y: 240 }, angle: 2.86, radius: 46, boostSpeed: 1200 },
+      { id: 'co_br_south', pos: { x: 0, y: 630 }, angle: Math.PI, radius: 46, boostSpeed: 1200 },
     ],
     prisms: [
-      { id: 'gpr_1', pos: { x: -1100, y: 80 }, radius: 25 },
-      { id: 'gpr_2', pos: { x: -240, y: 320 }, radius: 25 },
-      { id: 'gpr_3', pos: { x: 380, y: -120 }, radius: 26 },
-      { id: 'gpr_4', pos: { x: 1180, y: 40 }, radius: 25 },
-      { id: 'gpr_5', pos: { x: 1620, y: 185 }, radius: 25 },
+      { id: 'co_p1', pos: { x: -1100, y: -110 }, radius: 25 },
+      { id: 'co_p2', pos: { x: 0, y: -215 }, radius: 26 },
+      { id: 'co_p3', pos: { x: 0, y: 215 }, radius: 26 },
+      { id: 'co_p4', pos: { x: 1110, y: -270 }, radius: 25 },
+      { id: 'co_p5', pos: { x: -750, y: 500 }, radius: 25 },
+      { id: 'co_p6', pos: { x: 1240, y: -580 }, radius: 25 },
     ],
     shards: [
-      ...a1.shards,
-      ...a2.shards,
-      ...a3.shards,
-      ...a4.shards,
-      ...polylineShards('gr1', magRails[0].points, 4),
-      ...polylineShards('gr2', magRails[1].points, 4),
-      ...polylineShards('gr3', magRails[2].points, 4),
+      ...leftArc.shards,
+      ...rightArc.shards,
+      ...swArc.shards,
+      ...seArc.shards,
+      ...centerDiagShards,
+      ...polylineShards('co_r1', magRails[0].points, 5),
+      ...polylineShards('co_r3', magRails[2].points, 4),
     ],
-    guides: [...a1.guides, ...a2.guides, ...a3.guides, ...a4.guides],
+    guides: [...leftArc.guides, ...rightArc.guides, ...swArc.guides, ...seArc.guides],
     flowPath,
   };
 }
 
-function buildStarLoop(): ArenaDefinition {
-  // ~3400 x 3400 grand 5-petal star arena with curved Mag-Rails lining every petal entry!
-  const petals = 5;
-  const walls: WallSegment[] = [];
+/**
+ * Arena 2: 2 · Mag-Rail Express (Dual-Tier Sonic/Pinball Roller-Coaster Circuit)
+ * Upper High-Speed Express Route: curved Mag-Rails -> Hyper-Rings -> Prism Smash targets -> East Hairpin.
+ * Lower Forgiving Recovery Route: curved Recovery Mag-Rails + Pinball Bumpers + Up-Ramp Boost Rings
+ * that smoothly scoop missed shots right back up onto the golden express circuit!
+ */
+function buildMagRailExpress(): ArenaDefinition {
+  // Clockwise perimeter (~4560 x 2320) so spikeSide: 1 points strictly INWARD
+  // Hazard indices: 1 (upper-left ceiling thrill strip) and 3 (upper-right ceiling thrill strip)
+  const outerPoints: Vec2[] = [
+    { x: -1880, y: -1140 }, // 0
+    { x: -1460, y: -1150 }, // 1 -> 2: upper-left ceiling hazard arc
+    { x: -940, y: -1155 },  // 2
+    { x: 940, y: -1155 },   // 3 -> 4: upper-right ceiling hazard arc
+    { x: 1460, y: -1150 },  // 4
+    { x: 1880, y: -1140 },  // 5
+    { x: 2280, y: -640 },   // 6
+    { x: 2280, y: 640 },    // 7
+    { x: 1880, y: 1140 },   // 8
+    { x: 620, y: 1160 },    // 9
+    { x: -620, y: 1160 },   // 10
+    { x: -1880, y: 1140 },  // 11
+    { x: -2280, y: 640 },   // 12
+    { x: -2280, y: -640 },  // 13
+  ];
+
+  // Two compact safe central tier-divider asteroids with massive >500px portals around them
+  const leftDivider = polygonWalls(
+    [
+      { x: -900, y: -45 },
+      { x: -650, y: -85 },
+      { x: -620, y: 25 },
+      { x: -870, y: 60 },
+    ],
+    'safe'
+  );
+  const rightDivider = polygonWalls(
+    [
+      { x: 650, y: -85 },
+      { x: 900, y: -45 },
+      { x: 870, y: 60 },
+      { x: 620, y: 25 },
+    ],
+    'safe'
+  );
+
+  const walls = [
+    ...polygonWalls(outerPoints, 'safe', true, 1, new Set([1, 3])),
+    ...leftDivider,
+    ...rightDivider,
+  ];
+
+  // Master Dual-Tier golden trajectory designed FIRST
+  const flowPath = catmullRomPoints(
+    [
+      { x: -1960, y: -140 },
+      { x: -1820, y: -660 },
+      { x: -1300, y: -820 },
+      { x: -560, y: -640 },
+      { x: -40, y: -600 },
+      { x: 520, y: -820 },
+      { x: 1220, y: -760 },
+      { x: 1680, y: -520 },
+      { x: 2040, y: -140 },
+      { x: 2040, y: 360 },
+      { x: 1620, y: 780 },
+      { x: 1220, y: 740 },
+      { x: 760, y: 840 },
+      { x: 140, y: 840 },
+      { x: -260, y: 260 },
+      { x: 0, y: 0 },
+      { x: -480, y: 460 },
+      { x: -1060, y: 780 },
+      { x: -1680, y: 720 },
+      { x: -1980, y: 240 },
+      { x: -1960, y: -140 },
+    ],
+    4
+  );
+
+  const magRails: MagRail[] = [
+    // Upper Express 1: launch out of west into upper-left arc
+    {
+      id: 'mre_rail_u1',
+      points: cubicBezierPoints(
+        { x: -1960, y: -320 },
+        { x: -1820, y: -780 },
+        { x: -1300, y: -860 },
+        { x: -800, y: -700 },
+        10
+      ),
+      boostSpeed: 1180,
+      width: 34,
+      color: '#ffae19',
+    },
+    // Upper Express 2: mid-upper slingshot across top ceiling
+    {
+      id: 'mre_rail_u2',
+      points: cubicBezierPoints(
+        { x: -40, y: -600 },
+        { x: 440, y: -860 },
+        { x: 1020, y: -870 },
+        { x: 1440, y: -680 },
+        10
+      ),
+      boostSpeed: 1240,
+      width: 34,
+      color: '#4db8ff',
+    },
+    // East Hairpin Express: sweeps gracefully down into the lower tier
+    {
+      id: 'mre_rail_east',
+      points: cubicBezierPoints(
+        { x: 2040, y: -240 },
+        { x: 2120, y: 140 },
+        { x: 2000, y: 600 },
+        { x: 1580, y: 840 },
+        10
+      ),
+      boostSpeed: 1200,
+      width: 34,
+      color: '#ff6b9d',
+    },
+    // Lower Recovery 1: scoops bottom-center drifts up toward central capacitor
+    {
+      id: 'mre_rail_l1',
+      points: cubicBezierPoints(
+        { x: 960, y: 860 },
+        { x: 460, y: 940 },
+        { x: -60, y: 880 },
+        { x: -420, y: 660 },
+        10
+      ),
+      boostSpeed: 1160,
+      width: 34,
+      color: '#6be09a',
+    },
+    // Lower Recovery 2: west outer return scooping back up into Upper Express 1
+    {
+      id: 'mre_rail_l2',
+      points: cubicBezierPoints(
+        { x: -820, y: 880 },
+        { x: -1440, y: 900 },
+        { x: -1940, y: 680 },
+        { x: -2020, y: 160 },
+        10
+      ),
+      boostSpeed: 1180,
+      width: 34,
+      color: '#ffca28',
+    },
+  ];
+
+  const ulArc = arcShardsAndGuides('mre_ul', -1240, -400, 195, -155, 35, 5, 7);
+  const urArc = arcShardsAndGuides('mre_ur', 1140, -420, 195, -165, 30, 5, 7);
+  const eastArc = arcShardsAndGuides('mre_e', 1720, 60, 200, -105, 115, 6, 8);
+  const lrArc = arcShardsAndGuides('mre_lr', 1060, 420, 195, 10, 195, 5, 7);
+  const llArc = arcShardsAndGuides('mre_ll', -1060, 420, 195, -15, 175, 5, 7);
+
+  return {
+    id: 'mag-rail-express',
+    name: '2 · Mag-Rail Express',
+    subtitle: 'Dual-tier roller-coaster — blast Upper Express rails or ride Lower Recovery pinball loops',
+    themeId: 'clay-world',
+    bounds: { minX: -2340, minY: -1220, maxX: 2340, maxY: 1220 },
+    spawn: { x: -1960, y: -120 },
+    spawnAngle: -1.52,
+    parTimeSec: 34,
+    hubs: [
+      { id: 'mre_h_ul', pos: { x: -1240, y: -400 }, radius: 24, latchRadius: 340, type: 'standard' },
+      { id: 'mre_h_ur', pos: { x: 1140, y: -420 }, radius: 24, latchRadius: 340, type: 'standard' },
+      { id: 'mre_h_east', pos: { x: 1720, y: 60 }, radius: 26, latchRadius: 350, type: 'elastic' },
+      { id: 'mre_h_lr', pos: { x: 1060, y: 420 }, radius: 24, latchRadius: 340, type: 'standard' },
+      { id: 'mre_h_center', pos: { x: 0, y: 0 }, radius: 28, latchRadius: 360, type: 'capacitor' },
+      { id: 'mre_h_ll', pos: { x: -1060, y: 420 }, radius: 26, latchRadius: 350, type: 'elastic' },
+    ],
+    walls,
+    bumpers: [
+      { id: 'mre_b1', pos: { x: 1520, y: 440 }, radius: 36 },
+      { id: 'mre_b2', pos: { x: 540, y: 540 }, radius: 36 },
+      { id: 'mre_b3', pos: { x: -620, y: 520 }, radius: 36 },
+      { id: 'mre_b4', pos: { x: -1540, y: 560 }, radius: 36 },
+      { id: 'mre_b5', pos: { x: -340, y: -270 }, radius: 34 },
+      { id: 'mre_b6', pos: { x: 350, y: -270 }, radius: 34 },
+    ],
+    magRails,
+    boostRings: [
+      { id: 'mre_br_u1', pos: { x: -560, y: -630 }, angle: 0.12, radius: 46, boostSpeed: 1280 },
+      { id: 'mre_br_u2', pos: { x: 1660, y: -550 }, angle: 0.56, radius: 46, boostSpeed: 1280 },
+      { id: 'mre_br_se', pos: { x: 1260, y: 740 }, angle: Math.PI + 0.12, radius: 46, boostSpeed: 1220 },
+      { id: 'mre_br_up_mid', pos: { x: -240, y: 270 }, angle: -0.92, radius: 46, boostSpeed: 1240 },
+      { id: 'mre_br_up_west', pos: { x: -1580, y: 240 }, angle: -1.35, radius: 46, boostSpeed: 1220 },
+    ],
+    prisms: [
+      { id: 'mre_p1', pos: { x: -280, y: -595 }, radius: 26 },
+      { id: 'mre_p2', pos: { x: 1870, y: -370 }, radius: 26 },
+      { id: 'mre_p3', pos: { x: 0, y: -225 }, radius: 26 },
+      { id: 'mre_p4', pos: { x: 0, y: 225 }, radius: 26 },
+      { id: 'mre_p5', pos: { x: 1255, y: 315 }, radius: 25 },
+      { id: 'mre_p6', pos: { x: -1255, y: 315 }, radius: 25 },
+    ],
+    shards: [
+      ...ulArc.shards,
+      ...urArc.shards,
+      ...eastArc.shards,
+      ...lrArc.shards,
+      ...llArc.shards,
+      ...polylineShards('mre_ru1', magRails[0].points, 4),
+      ...polylineShards('mre_ru2', magRails[1].points, 4),
+      ...polylineShards('mre_re', magRails[2].points, 3),
+      ...polylineShards('mre_rl1', magRails[3].points, 3),
+    ],
+    guides: [...ulArc.guides, ...urArc.guides, ...eastArc.guides, ...lrArc.guides, ...llArc.guides],
+    flowPath,
+  };
+}
+
+/**
+ * Arena 3: 3 · Vortex Core (Grand 4-Wing Turbine Pinball Reactor in Neon Cyber)
+ * 4 wide sweeping turbine wings (East, South, West, North) feeding an open Central Capacitor Chamber.
+ * Each wing features an outer curved Turbine Mag-Rail, alternating Standard/Elastic Hub + shard arc
+ * + Tether-Slice Prism, and a diagonal exit Hyper-Ring launching straight into the central reactor!
+ * Short crimson spike accents sit ONLY on the 4 beveled inner turbine tips pointing strictly inward.
+ */
+function buildVortexCore(): ArenaDefinition {
+  const wings = 4;
+
+  // Build clockwise 4-fold symmetric turbine perimeter (8 segments per wing = 32 total)
+  // Segment 0 of each wing is the short beveled inner turbine tip (hazard, spikeSide: 1 -> strictly INWARD!)
+  const localWingOuter: Vec2[] = [
+    { x: 540, y: -680 },  // 0 -> 1: beveled inner turbine tip (HAZARD, normal points down-left toward origin!)
+    { x: 680, y: -540 },  // 1
+    { x: 1080, y: -620 }, // 2  wide north blade leading edge
+    { x: 1500, y: -470 }, // 3  NE turbine outer shoulder
+    { x: 1720, y: -150 }, // 4  East outer turbine wall top
+    { x: 1720, y: 260 },  // 5  East outer turbine wall bottom
+    { x: 1420, y: 580 },  // 6  SE curved turbine exhaust wall
+    { x: 960, y: 540 },   // 7  South blade trailing edge (connects to next wing's point 0 = (680, 540)!)
+  ];
+
+  const outerPoints: Vec2[] = [];
+  const hazardIndices = new Set<number>();
+  for (let i = 0; i < wings; i++) {
+    const baseAngle = (i * Math.PI) / 2;
+    hazardIndices.add(i * localWingOuter.length);
+    for (const pt of localWingOuter) {
+      outerPoints.push(rotatePoint(pt, baseAngle));
+    }
+  }
+  const walls = polygonWalls(outerPoints, 'safe', true, 1, hazardIndices);
+
   const hubs: ArenaDefinition['hubs'] = [
-    { id: 'star_center', pos: { x: 0, y: 0 }, radius: 30, latchRadius: 380, type: 'capacitor' },
+    { id: 'vc_h_center', pos: { x: 0, y: 0 }, radius: 30, latchRadius: 360, type: 'capacitor' },
   ];
   const bumpers: ArenaDefinition['bumpers'] = [];
   const magRails: MagRail[] = [];
   const boostRings: ArenaDefinition['boostRings'] = [];
-  const prisms: ArenaDefinition['prisms'] = [
-    { id: 'st_prism_c0', pos: { x: 205, y: -110 }, radius: 25 },
-    { id: 'st_prism_c1', pos: { x: -205, y: 110 }, radius: 25 },
-  ];
+  const prisms: ArenaDefinition['prisms'] = [];
   const shards: ArenaDefinition['shards'] = [];
   const guides: GuideChevron[] = [];
 
-  const innerNeckDist = 560;
-  const petalCenterDist = 1140;
-  const petalRadius = 430;
-  const neckHalfAngle = 0.27;
-
-  // Base local curved Mag-Rail template (for baseAngle = 0, curving cleanly into petal & around hub)
-  const localRailTemplate = cubicBezierPoints(
-    { x: 420, y: -55 },
-    { x: 740, y: -165 },
-    { x: 1180, y: -320 },
-    { x: 1355, y: -35 },
+  // Sweeping turbine blade Mag-Rail template (local East wing, baseAngle = 0)
+  const localWingRail = cubicBezierPoints(
+    { x: 760, y: -380 },
+    { x: 1320, y: -390 },
+    { x: 1530, y: 130 },
+    { x: 1250, y: 285 },
     10
   );
 
-  for (let i = 0; i < petals; i++) {
-    const baseAngle = (i * Math.PI * 2) / petals - Math.PI / 2;
-    const nextAngle = ((i + 1) * Math.PI * 2) / petals - Math.PI / 2;
+  const wingRailColors = ['#38e8ff', '#ff3cac', '#ffd166', '#7dffb3'];
 
-    const px = Math.cos(baseAngle) * petalCenterDist;
-    const py = Math.sin(baseAngle) * petalCenterDist;
+  // Master 4-wing clover flow trajectory
+  const localWingFlow: Vec2[] = [
+    { x: 760, y: -380 },
+    { x: 1320, y: -280 },
+    { x: 1440, y: 120 },
+    { x: 1120, y: 270 },
+    { x: 760, y: 230 },
+    { x: 260, y: 240 },
+  ];
+  const cloverControls: Vec2[] = [{ x: -160, y: -380 }];
+
+  for (let i = 0; i < wings; i++) {
+    const baseAngle = (i * Math.PI) / 2;
+    const hubPos = rotatePoint({ x: 1120, y: 0 }, baseAngle);
 
     hubs.push({
-      id: `petal_hub_${i}`,
-      pos: { x: px, y: py },
-      radius: 24,
-      latchRadius: 340,
+      id: `vc_h_${i}`,
+      pos: hubPos,
+      radius: 25,
+      latchRadius: 350,
       type: i % 2 === 0 ? 'standard' : 'elastic',
     });
 
-    // Pinball bumper centered between adjacent petals in the grand plaza
-    const midAngle = baseAngle + Math.PI / petals;
-    bumpers.push({
-      id: `sb_mid_${i}`,
-      pos: { x: Math.cos(midAngle) * 415, y: Math.sin(midAngle) * 415 },
-      radius: 34,
-    });
-
-    // Curved Mag-Rail sweeping from central plaza into this petal bulb
-    const railColors = ['#38e8ff', '#ff3cac', '#ffd166', '#38e8ff', '#7dffb3'];
-    const railPts = localRailTemplate.map((pt) => rotatePoint(pt, baseAngle));
+    // Outer turbine blade Mag-Rail
+    const railPts = localWingRail.map((p) => rotatePoint(p, baseAngle));
     magRails.push({
-      id: `star_rail_${i}`,
+      id: `vc_rail_${i}`,
       points: railPts,
-      boostSpeed: 1150,
+      boostSpeed: 1200,
       width: 34,
-      color: railColors[i % railColors.length],
+      color: wingRailColors[i % wingRailColors.length],
     });
 
-    // Hyper-Ring positioned on the petal exit corridor shooting back into the central Capacitor
-    const ringPos = rotatePoint({ x: 670, y: 90 }, baseAngle);
+    // Exit Hyper-Ring aiming diagonally across the central Capacitor Chamber
+    const ringPos = rotatePoint({ x: 760, y: 230 }, baseAngle);
     boostRings.push({
-      id: `star_ring_${i}`,
+      id: `vc_ring_${i}`,
       pos: ringPos,
-      angle: baseAngle + Math.PI + 0.12,
-      radius: 44,
-      boostSpeed: 1250,
+      angle: baseAngle + 2.74,
+      radius: 46,
+      boostSpeed: 1260,
     });
 
-    // Prism Target tucked inside the petal hub's latch radius for Tether-Slicing
-    const prismPos = rotatePoint({ x: petalCenterDist - 20, y: 195 }, baseAngle);
+    // Wing Tether-Slice Prism (inside wing hub's 350px latch radius)
     prisms.push({
-      id: `st_prism_${i}`,
-      pos: prismPos,
+      id: `vc_pw_${i}`,
+      pos: rotatePoint({ x: 1120, y: 205 }, baseAngle),
       radius: 25,
     });
 
-    // Outer petal loop wall (12 smooth segments around the petal bulb)
-    const petalPts: Vec2[] = [];
-    const arcSpan = Math.PI * 1.44;
-    const segs = 12;
-    const startA = baseAngle - arcSpan / 2;
-    for (let s = 0; s <= segs; s++) {
-      const a = startA + (arcSpan * s) / segs;
-      petalPts.push({
-        x: px + Math.cos(a) * petalRadius,
-        y: py + Math.sin(a) * petalRadius,
-      });
-    }
+    // Central Capacitor Tether-Slice Prism (at 45° diagonals, 225px from center)
+    const diagAngle = baseAngle + Math.PI / 4;
+    prisms.push({
+      id: `vc_pc_${i}`,
+      pos: { x: Math.cos(diagAngle) * 225, y: Math.sin(diagAngle) * 225 },
+      radius: 25,
+    });
 
-    // Neck transition points
-    const neckStart: Vec2 = {
-      x: Math.cos(baseAngle - neckHalfAngle) * innerNeckDist,
-      y: Math.sin(baseAngle - neckHalfAngle) * innerNeckDist,
-    };
-    const neckEnd: Vec2 = {
-      x: Math.cos(baseAngle + neckHalfAngle) * innerNeckDist,
-      y: Math.sin(baseAngle + neckHalfAngle) * innerNeckDist,
-    };
+    // 2 bumpers per wing: 1 central safety bumper guarding the inner spike tip + 1 wing floor bumper
+    bumpers.push({
+      id: `vc_bc_${i}`,
+      pos: { x: Math.cos(diagAngle) * 485, y: Math.sin(diagAngle) * 485 },
+      radius: 36,
+    });
+    bumpers.push({
+      id: `vc_bw_${i}`,
+      pos: rotatePoint({ x: 1100, y: 395 }, baseAngle),
+      radius: 34,
+    });
 
-    // Safe rail leading into petal
-    walls.push({ a: neckStart, b: petalPts[0], kind: 'safe' });
-
-    // Petal tip segments: middle 4 segments are lethal red spikes; sides are safe rails
-    for (let s = 0; s < segs; s++) {
-      const isTipHazard = s >= 4 && s <= 7;
-      walls.push({
-        a: petalPts[s],
-        b: petalPts[s + 1],
-        kind: isTipHazard ? 'hazard' : 'safe',
-        spikeSide: 1,
-      });
-    }
-
-    // Safe rail leading back to hub
-    walls.push({ a: petalPts[segs], b: neckEnd, kind: 'safe' });
-
-    // Connector wall between this petal's right neck and next petal's left neck
-    const nextNeckStart: Vec2 = {
-      x: Math.cos(nextAngle - neckHalfAngle) * innerNeckDist,
-      y: Math.sin(nextAngle - neckHalfAngle) * innerNeckDist,
-    };
-    walls.push({ a: neckEnd, b: nextNeckStart, kind: 'safe' });
-
-    // Ring of 5 shards orbiting each petal hub
+    // 7-shard arc orbiting each wing hub cleanly
     const degBase = (baseAngle * 180) / Math.PI;
-    const petalArc = arcShardsAndGuides(`st_${i}`, px, py, 200, degBase - 110, degBase + 110, 5, 6);
-    shards.push(...petalArc.shards);
-    guides.push(...petalArc.guides);
+    const wingArc = arcShardsAndGuides(`vc_w${i}`, hubPos.x, hubPos.y, 200, degBase - 115, degBase + 95, 7, 8);
+    shards.push(...wingArc.shards);
+    guides.push(...wingArc.guides);
+
+    for (const lp of localWingFlow) {
+      cloverControls.push(rotatePoint(lp, baseAngle));
+    }
   }
 
-  // Central orbit shards around the Capacitor hub
-  const centerArc = arcShardsAndGuides('st_c', 0, 0, 260, 0, 288, 5, 10);
+  // 2 Central Cross-Flow Recovery Mag-Rails (North & South plazas bridging wings at high speed)
+  magRails.push(
+    {
+      id: 'vc_rail_core_n',
+      points: cubicBezierPoints(
+        { x: -160, y: -380 },
+        { x: -60, y: -425 },
+        { x: 60, y: -425 },
+        { x: 160, y: -380 },
+        8
+      ),
+      boostSpeed: 1180,
+      width: 32,
+      color: '#38e8ff',
+    },
+    {
+      id: 'vc_rail_core_s',
+      points: cubicBezierPoints(
+        { x: 160, y: 380 },
+        { x: 60, y: 425 },
+        { x: -60, y: 425 },
+        { x: -160, y: 380 },
+        8
+      ),
+      boostSpeed: 1180,
+      width: 32,
+      color: '#ff3cac',
+    }
+  );
+
+  // 8 central orbital shards ringing the Capacitor Chamber
+  const centerArc = arcShardsAndGuides('vc_c', 0, 0, 290, 0, 315, 8, 12);
   shards.push(...centerArc.shards);
   guides.push(...centerArc.guides);
 
-  // Master 5-petal golden flow path: central plaza -> each petal Mag-Rail -> hub orbit -> exit Boost Ring
-  const starFlowControls: Vec2[] = [{ x: 0, y: 245 }];
-  const localPetalLoop: Vec2[] = [
-    { x: 420, y: -55 },
-    { x: 790, y: -155 },
-    { x: 1180, y: -235 },
-    { x: 1355, y: 0 },
-    { x: 1160, y: 225 },
-    { x: 670, y: 90 },
-    { x: 260, y: 120 },
-  ];
-  for (let i = 0; i < petals; i++) {
-    const baseAngle = (i * Math.PI * 2) / petals - Math.PI / 2;
-    for (const lp of localPetalLoop) {
-      starFlowControls.push(rotatePoint(lp, baseAngle));
-    }
-  }
-  starFlowControls.push({ x: 0, y: 245 });
-  const flowPath = catmullRomPoints(starFlowControls, 3);
+  cloverControls.push({ x: -160, y: -380 });
+  const flowPath = catmullRomPoints(cloverControls, 3);
 
   return {
-    id: 'star-loop',
-    name: '3 · Star Loop',
-    subtitle: 'Grand 5-petal radial star — curve in on Mag-Rails, slice Prisms, blast Hyper-Rings home',
+    id: 'vortex-core',
+    name: '3 · Vortex Core',
+    subtitle: 'Grand 4-wing turbine reactor — ride blade Mag-Rails, slice core prisms, rocket across the hub',
     themeId: 'neon-cyber',
-    bounds: { minX: -1700, minY: -1700, maxX: 1700, maxY: 1700 },
-    spawn: { x: 0, y: 245 },
-    spawnAngle: -0.25,
-    parTimeSec: 45,
+    bounds: { minX: -1800, minY: -1800, maxX: 1800, maxY: 1800 },
+    spawn: { x: -340, y: -110 },
+    spawnAngle: -0.96,
+    parTimeSec: 38,
     hubs,
     walls,
     bumpers,
@@ -714,7 +749,7 @@ function buildStarLoop(): ArenaDefinition {
 }
 
 export const TOY_ARENAS: ArenaDefinition[] = [
-  buildSlingshotPark(),
-  buildPinballGauntlet(),
-  buildStarLoop(),
+  buildClayOrbit(),
+  buildMagRailExpress(),
+  buildVortexCore(),
 ];

@@ -13,15 +13,15 @@ import type {
   WallSegment,
 } from '../core/types';
 import type { Vec2 } from '../core/math';
+import { TOY_ARENAS } from '../levels/arenas';
 import { DEFAULT_THEME_ID, isValidThemeId } from '../themes/themes';
 
 export const CUSTOM_ARENAS_STORAGE_KEY = 'orbital-sling-custom-arenas-v1';
 
-const BUILTIN_ARENA_IDS = new Set(['slingshot-park', 'pinball-gauntlet', 'star-loop']);
 const SHARD_PALETTE = ['#38e8ff', '#7dffb3', '#ffd166', '#ff3cac', '#a78bfa'];
 
 export function isBuiltInArenaId(id: string): boolean {
-  return BUILTIN_ARENA_IDS.has(id);
+  return TOY_ARENAS.some((arena) => arena.id === id);
 }
 
 export function generateCustomArenaId(): string {
