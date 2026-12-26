@@ -31,6 +31,7 @@ import {
   type PhaseStatus,
   type PrismTarget,
   type PulseRing,
+  type RecoveryTarget,
   type Shard,
   type SightlinePreview,
   type SimulationCallbacks,
@@ -70,6 +71,9 @@ export class GameSimulation {
   public sightline: SightlinePreview | null = null;
   public launchAimAngle = 0;
 
+  public timeSinceProgress = 0;
+  public recoveryTarget: RecoveryTarget | null = null;
+
   public camera = {
     x: 0,
     y: 0,
@@ -82,6 +86,7 @@ export class GameSimulation {
   public simTime = 0;
 
   private prevPrimaryHeld = false;
+  private recoveryUrgency = 0;
   private callbacks: SimulationCallbacks;
 
   constructor(arena: ArenaDefinition, callbacks: SimulationCallbacks = {}) {
@@ -132,6 +137,9 @@ export class GameSimulation {
     this.status = 'ready';
     this.launchAimAngle = arena.spawnAngle;
     this.prevPrimaryHeld = false;
+    this.timeSinceProgress = 0;
+    this.recoveryTarget = null;
+    this.recoveryUrgency = 0;
 
     this.drone = {
       pos: { ...arena.spawn },
@@ -180,10 +188,12 @@ export class GameSimulation {
   }
 
   public getTetherAngularSpeedNormalized(): number {
-    if (!this.drone.tether) return 0;
-    const speed = len(this.drone.vel);
-    const omega = speed / Math.max(this.drone.tether.radius, 30);
-    return clamp((omega - 2.0) / 14.0, 0, 1);
+    const tether = this.drone.tether;
+    if (!tether) return 0;
+    const rawOmega = tether.storedSpeed / Math.max(tether.radius, this.tuning.minOrbitRadius);
+    const maxOmega = tether.reeling ? this.tuning.maxAngularSpeed * 1.18 : this.tuning.maxAngularSpeed;
+    const omega = Math.min(rawOmega, maxOmega);
+    return clamp(omega / Math.max(maxOmega, 0.1), 0, 1);
   }
 
   public getRailGrindNormalized(): number {
@@ -326,9 +336,13 @@ export class GameSimulation {
       this.status = 'cleared';
       this.drone.tether = null;
       this.drone.railRide = null;
+      this.recoveryTarget = null;
+      this.recoveryUrgency = 0;
       this.spawnRing(this.drone.pos, 320, '#38e8ff', 0.55);
       this.spawnBurst(this.drone.pos, 32, '#38e8ff', 420);
       this.callbacks.onClear?.();
+    } else {
+      this.updateRecoveryTarget(dt);
     }
 
     this.updateTrail(dt);
@@ -396,6 +410,7 @@ export class GameSimulation {
       apexReady: false,
       reeling: false,
       elasticStretch: 0,
+      storedSpeed: currentSpeed,
     };
 
     hub.pulseAnim = 1;
@@ -412,15 +427,15 @@ export class GameSimulation {
       return;
     }
 
-    let speed = len(this.drone.vel);
+    let storedSpeed = tether.storedSpeed;
     tether.reeling = secondaryHeld;
 
     if (hub.type === 'elastic') {
-      // Elastic hub: pulls drone inward like a rubber slingshot while spinning up faster
+      // Elastic hub: pulls drone inward like a rubber slingshot while storing kinetic energy
       tether.elasticStretch = clamp(tether.elasticStretch + dt * 1.6, 0, 1);
       const targetR = this.tuning.minOrbitRadius + 24;
       tether.radius = lerp(tether.radius, targetR, dt * 3.8);
-      speed = Math.min(this.tuning.surgeSpeed * 0.96, speed + 310 * dt);
+      storedSpeed = Math.min(this.tuning.surgeSpeed * 0.96, storedSpeed + 310 * dt);
     } else {
       // Gentle pull inward if latched at extreme outer edge
       const softOuter = hub.latchRadius * 0.85;
@@ -428,25 +443,29 @@ export class GameSimulation {
         tether.radius = Math.max(softOuter, tether.radius - 130 * dt);
       }
 
-      // Secondary input = REEL-IN (conservation of angular momentum!)
+      // Secondary input = REEL-IN (builds stored kinetic slingshot speed without dizzying spin)
       if (secondaryHeld) {
         const prevR = tether.radius;
         tether.radius = Math.max(this.tuning.minOrbitRadius, tether.radius - this.tuning.reelRate * dt);
         const shrunk = prevR - tether.radius;
-        // Boost speed as tether pulls tighter + steady tension gain at min radius
-        speed += (shrunk * 2.4 + this.tuning.reelAccel * dt);
-        speed = Math.min(this.tuning.surgeSpeed * 0.95, speed);
+        storedSpeed += shrunk * 2.4 + this.tuning.reelAccel * dt;
+        storedSpeed = Math.min(this.tuning.surgeSpeed * 0.95, storedSpeed);
         if (Math.random() < 0.35) {
           this.spawnBurst(this.drone.pos, 1, '#ffd166', 90);
         }
       } else {
         // Gentle orbital momentum sustenance
-        const targetCruise = Math.max(speed, this.tuning.minSpeed * 1.35);
-        speed = lerp(speed, Math.min(targetCruise, this.tuning.maxSpeed), dt * 1.2);
+        const targetCruise = Math.max(storedSpeed, this.tuning.minSpeed * 1.35);
+        storedSpeed = lerp(storedSpeed, Math.min(targetCruise, this.tuning.maxSpeed), dt * 1.2);
       }
     }
 
-    const omega = speed / Math.max(tether.radius, this.tuning.minOrbitRadius);
+    tether.storedSpeed = storedSpeed;
+
+    // Cap angular velocity so tight orbits stay fast and aimable without dizzying spin
+    const rawOmega = tether.storedSpeed / Math.max(tether.radius, this.tuning.minOrbitRadius);
+    const maxOmega = tether.reeling ? this.tuning.maxAngularSpeed * 1.18 : this.tuning.maxAngularSpeed;
+    const omega = Math.min(rawOmega, maxOmega);
     const dAngle = omega * dt;
     tether.angle += dAngle * tether.angularDir;
     tether.orbitAccumRad += dAngle;
@@ -466,7 +485,7 @@ export class GameSimulation {
         tether.orbitAccumRad = 0;
         this.drone.surgeTimer = Math.max(this.drone.surgeTimer, 1.35);
         this.drone.shield = Math.min(this.drone.maxShield, this.drone.shield + 15);
-        speed = this.tuning.surgeSpeed;
+        tether.storedSpeed = this.tuning.surgeSpeed;
         this.camera.shake = Math.max(this.camera.shake, 9);
         this.hitStopTimer = 0.03;
         this.spawnRing(hub.pos, 320, '#ffd166', 0.42);
@@ -478,7 +497,7 @@ export class GameSimulation {
       }
     }
 
-    // Update drone position and exact tangential velocity
+    // Update drone position and exact tangential velocity (carrying full stored kinetic speed)
     this.drone.pos.x = hub.pos.x + Math.cos(tether.angle) * tether.radius;
     this.drone.pos.y = hub.pos.y + Math.sin(tether.angle) * tether.radius;
 
@@ -486,7 +505,7 @@ export class GameSimulation {
       x: -Math.sin(tether.angle) * tether.angularDir,
       y: Math.cos(tether.angle) * tether.angularDir,
     };
-    this.drone.vel = scale(tangent, speed);
+    this.drone.vel = scale(tangent, tether.storedSpeed);
   }
 
   private releaseTether(): void {
@@ -495,7 +514,7 @@ export class GameSimulation {
     const hub = this.hubs.find((h) => h.id === tether.hubId);
     const isApex = tether.apexReady || (hub?.type === 'elastic' && tether.elasticStretch > 0.35);
 
-    let speed = len(this.drone.vel);
+    let speed = tether.storedSpeed;
     const dir = normalize(this.drone.vel);
 
     if (isApex) {
@@ -616,6 +635,7 @@ export class GameSimulation {
     };
 
     const railColor = bestRail.color ?? '#38e8ff';
+    this.timeSinceProgress = 0;
     this.camera.shake = Math.max(this.camera.shake, 3.5);
     this.spawnRing(this.drone.pos, 68, railColor, 0.24);
     this.spawnBurst(this.drone.pos, 12, railColor, 240);
@@ -746,6 +766,7 @@ export class GameSimulation {
         }
 
         this.drone.surgeTimer = Math.max(this.drone.surgeTimer, 0.85);
+        this.timeSinceProgress = 0;
         this.comboTimer += 2.0;
         this.score += 100;
         this.camera.shake = Math.max(this.camera.shake, 5.5);
@@ -811,6 +832,7 @@ export class GameSimulation {
   private shatterPrism(p: PrismTarget, sliced: boolean): void {
     p.destroyed = true;
     p.hitFlash = 1;
+    this.timeSinceProgress = 0;
     this.score += 200;
     this.combo += 2;
     if (this.combo > this.maxCombo) this.maxCombo = this.combo;
@@ -955,6 +977,7 @@ export class GameSimulation {
 
   private grantShard(s: Shard): void {
     s.collected = true;
+    this.timeSinceProgress = 0;
     this.combo += 1;
     if (this.combo > this.maxCombo) this.maxCombo = this.combo;
     this.comboTimer = Math.max(this.comboTimer, 2.6);
@@ -968,6 +991,120 @@ export class GameSimulation {
       this.spawnText(s.pos, `${this.combo}x COMBO! +${pts}`, '#ff3cac', 1.05);
     }
     this.callbacks.onShard?.(this.combo);
+  }
+
+  private updateRecoveryTarget(dt: number): void {
+    if (this.status !== 'playing' || this.remainingShards() === 0) {
+      this.recoveryUrgency = 0;
+      this.recoveryTarget = null;
+      return;
+    }
+
+    this.timeSinceProgress += dt;
+
+    // Find nearest uncollected shard
+    let targetShard: Shard | null = null;
+    let nearestShardDist = Infinity;
+    for (const s of this.shards) {
+      if (s.collected) continue;
+      const d = dist(this.drone.pos, s.pos);
+      if (d < nearestShardDist) {
+        nearestShardDist = d;
+        targetShard = s;
+      }
+    }
+
+    if (!targetShard) {
+      this.recoveryUrgency = 0;
+      this.recoveryTarget = null;
+      return;
+    }
+
+    const needsGuidance = this.timeSinceProgress >= 2.8 || nearestShardDist > 520;
+    const backOnTrack = this.timeSinceProgress < 1.2 && nearestShardDist <= 480;
+
+    if (needsGuidance) {
+      this.recoveryUrgency = clamp(this.recoveryUrgency + dt / 1.5, 0, 1);
+    } else if (backOnTrack) {
+      this.recoveryUrgency = clamp(this.recoveryUrgency - dt / 0.35, 0, 1);
+    } else {
+      this.recoveryUrgency = clamp(this.recoveryUrgency - dt / 0.6, 0, 1);
+    }
+
+    if (this.recoveryUrgency <= 0.001) {
+      this.recoveryTarget = null;
+      return;
+    }
+
+    // 1. Prefer a nearby Mag-Rail entry that carries the drone closer to the target shard
+    if (!this.drone.railRide) {
+      let bestRailEntry: Vec2 | null = null;
+      let bestEntryDist = Infinity;
+      for (const rail of this.magRails) {
+        if (rail.points.length < 2) continue;
+        const entry = rail.points[0];
+        const exit = rail.points[rail.points.length - 1];
+        const entryDist = dist(this.drone.pos, entry);
+        if (entryDist <= 780 && entryDist > 40) {
+          const exitToShard = dist(exit, targetShard.pos);
+          if (exitToShard < nearestShardDist - 40 || exitToShard <= 520) {
+            if (entryDist < bestEntryDist) {
+              bestEntryDist = entryDist;
+              bestRailEntry = entry;
+            }
+          }
+        }
+      }
+
+      if (bestRailEntry) {
+        this.recoveryTarget = {
+          pos: { ...bestRailEntry },
+          kind: 'rail',
+          label: 'RAIL',
+          urgency: this.recoveryUrgency,
+        };
+        return;
+      }
+    }
+
+    // 2. Otherwise check if an anchor hub bridges a long gap between drone and targetShard
+    const toShardDir = normalize(sub(targetShard.pos, this.drone.pos));
+    let bestHub: Hub | null = null;
+    let bestHubScore = Infinity;
+    if (nearestShardDist > 680) {
+      for (const hub of this.hubs) {
+        if (this.drone.tether && this.drone.tether.hubId === hub.id) continue;
+        const hubDist = dist(this.drone.pos, hub.pos);
+        if (hubDist <= 650 && hubDist >= 110) {
+          const hubToShard = dist(hub.pos, targetShard.pos);
+          const toHubDir = normalize(sub(hub.pos, this.drone.pos));
+          if (hubToShard < nearestShardDist - 150 && dot(toHubDir, toShardDir) > 0.45) {
+            if (hubDist < bestHubScore) {
+              bestHubScore = hubDist;
+              bestHub = hub;
+            }
+          }
+        }
+      }
+    }
+
+    if (bestHub) {
+      this.recoveryTarget = {
+        pos: { ...bestHub.pos },
+        kind: 'hub',
+        label: 'TRACK',
+        urgency: this.recoveryUrgency,
+      };
+      return;
+    }
+
+    // 3. Direct guidance back onto the nearest uncollected shard on the golden track
+    this.recoveryTarget = {
+      pos: { ...targetShard.pos },
+      kind: 'shard',
+      label: 'TRACK',
+      urgency: this.recoveryUrgency,
+    };
   }
 
   private updateTrail(dt: number): void {

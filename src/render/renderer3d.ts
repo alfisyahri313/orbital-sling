@@ -168,6 +168,11 @@ export class GameRenderer3D {
   private shardVisuals: ShardVisual[] = [];
   private guideVisuals: GuideVisual[] = [];
   private dioramaBodies: DioramaBody[] = [];
+  private flowPathPoints: Vec2[] = [];
+  private flowPathCumLens: number[] = [];
+  private flowPathTotalLen = 0;
+  private flowBeads: THREE.Mesh[] = [];
+  private flowBeadMat: THREE.MeshBasicMaterial | null = null;
 
   // Shared reusable geometries & materials (disposed only in dispose())
   private sharedShardGeo: THREE.OctahedronGeometry;
@@ -230,6 +235,13 @@ export class GameRenderer3D {
 
   // Dynamic 3D shockwave ring pool
   private ringPool: { mesh: THREE.Mesh; mat: THREE.MeshBasicMaterial }[] = [];
+
+  // Dynamic 3D Off-Track Recovery Beacon (at sim.recoveryTarget.pos)
+  private recoveryBeaconGroup = new THREE.Group();
+  private recoveryOuterRing: THREE.Mesh;
+  private recoveryOuterMat: THREE.MeshBasicMaterial;
+  private recoveryInnerRing: THREE.Mesh;
+  private recoveryInnerMat: THREE.MeshBasicMaterial;
 
   // Dynamic 3D spark particles (neon) & blobby clay splats (clay)
   private particlePoints: THREE.Points;
@@ -378,6 +390,13 @@ export class GameRenderer3D {
 
     this.initRingPool();
 
+    const recoveryParts = this.createRecoveryBeaconVisuals();
+    this.recoveryOuterRing = recoveryParts.outerRing;
+    this.recoveryOuterMat = recoveryParts.outerMat;
+    this.recoveryInnerRing = recoveryParts.innerRing;
+    this.recoveryInnerMat = recoveryParts.innerMat;
+    this.scene.add(this.recoveryBeaconGroup);
+
     const particleParts = this.createParticleSystem();
     this.particlePoints = particleParts.points;
     this.particleGeo = particleParts.geo;
@@ -452,6 +471,8 @@ export class GameRenderer3D {
     this.updatePrisms(sim, decorTime);
     this.updateShards(sim, decorTime);
     this.updateGuides(decorTime);
+    this.updateFlowPath(sim);
+    this.updateRecoveryBeacon(sim);
     this.updateDrone(sim, dt);
     this.updateTether(sim);
     this.updateSightline(sim);
@@ -490,6 +511,7 @@ export class GameRenderer3D {
     this.disposeObjectTree(this.droneGroup);
     this.disposeObjectTree(this.tetherGroup);
     this.disposeObjectTree(this.sightlineGroup);
+    this.disposeObjectTree(this.recoveryBeaconGroup);
 
     this.trailGeo.dispose();
     (this.trailMesh.material as THREE.Material).dispose();
@@ -847,6 +869,11 @@ export class GameRenderer3D {
     this.shardVisuals = [];
     this.guideVisuals = [];
     this.dioramaBodies = [];
+    this.flowPathPoints = [];
+    this.flowPathCumLens = [];
+    this.flowPathTotalLen = 0;
+    this.flowBeads = [];
+    this.flowBeadMat = null;
   }
 
   private disposeObjectTree(root: THREE.Object3D): void {
@@ -904,6 +931,9 @@ export class GameRenderer3D {
       this.buildCyberGrids(sim);
     }
 
+    // 1b. Master Golden Flow Path gently beneath gameplay plane (Z = -18)
+    this.buildFlowPath3D(sim.arena.flowPath, theme);
+
     // 2. Extruded 3D Walls & Spikes
     this.buildWalls3D(sim.walls, theme);
 
@@ -958,6 +988,55 @@ export class GameRenderer3D {
 
     makeGrid(-55, 160, 560, 0x38e8ff, 0.13);
     makeGrid(-180, 320, 1280, 0x7c5cff, 0.11);
+  }
+
+  private buildFlowPath3D(flowPath: Vec2[] | undefined, theme: VisualThemeSpec): void {
+    if (!flowPath || flowPath.length < 2) return;
+
+    const cumLens: number[] = [0];
+    let totalLen = 0;
+    for (let i = 1; i < flowPath.length; i++) {
+      totalLen += dist(flowPath[i - 1], flowPath[i]);
+      cumLens.push(totalLen);
+    }
+    if (totalLen < 8) return;
+
+    this.flowPathPoints = flowPath;
+    this.flowPathCumLens = cumLens;
+    this.flowPathTotalLen = totalLen;
+
+    const isClay = theme.materialStyle === 'clay';
+    const pathColor = isClay ? 0xffd54f : 0xffd166;
+    const linePts = flowPath.map((pt) => new THREE.Vector3(pt.x, -pt.y, -18));
+    const lineGeo = new THREE.BufferGeometry().setFromPoints(linePts);
+    const lineMat = new THREE.LineDashedMaterial({
+      color: pathColor,
+      dashSize: 24,
+      gapSize: 22,
+      transparent: true,
+      opacity: isClay ? 0.3 : 0.24,
+      depthWrite: false,
+    });
+    const flowLine = new THREE.Line(lineGeo, lineMat);
+    flowLine.computeLineDistances();
+    this.arenaGroup.add(flowLine);
+
+    // Gentle pulsing golden flow beads gliding continuously along the trajectory at Z = -16.5
+    const beadCount = 12;
+    const beadGeo = new THREE.SphereGeometry(isClay ? 5.2 : 4.2, 8, 6);
+    this.flowBeadMat = new THREE.MeshBasicMaterial({
+      color: isClay ? 0xffe082 : 0xffd166,
+      transparent: true,
+      opacity: isClay ? 0.58 : 0.52,
+      blending: THREE.AdditiveBlending,
+      depthWrite: false,
+    });
+    for (let i = 0; i < beadCount; i++) {
+      const bead = new THREE.Mesh(beadGeo, this.flowBeadMat);
+      bead.position.z = -16.5;
+      this.arenaGroup.add(bead);
+      this.flowBeads.push(bead);
+    }
   }
 
   private buildClaySpaceDiorama(sim: GameSimulation, theme: VisualThemeSpec): void {
@@ -2620,6 +2699,34 @@ export class GameRenderer3D {
     }
   }
 
+  private createRecoveryBeaconVisuals() {
+    const outerMat = new THREE.MeshBasicMaterial({
+      color: 0x7dffb3,
+      transparent: true,
+      opacity: 0,
+      blending: THREE.AdditiveBlending,
+      side: THREE.DoubleSide,
+      depthWrite: false,
+    });
+    const outerRing = new THREE.Mesh(new THREE.RingGeometry(24, 30, 36), outerMat);
+    outerRing.position.z = 11;
+
+    const innerMat = new THREE.MeshBasicMaterial({
+      color: 0xffd54f,
+      transparent: true,
+      opacity: 0,
+      blending: THREE.AdditiveBlending,
+      side: THREE.DoubleSide,
+      depthWrite: false,
+    });
+    const innerRing = new THREE.Mesh(new THREE.RingGeometry(13, 18, 36), innerMat);
+    innerRing.position.z = 13;
+
+    this.recoveryBeaconGroup.add(outerRing, innerRing);
+    this.recoveryBeaconGroup.visible = false;
+    return { outerRing, outerMat, innerRing, innerMat };
+  }
+
   private createParticleSystem() {
     const positions = new Float32Array(MAX_PARTICLES * 3);
     const colors = new Float32Array(MAX_PARTICLES * 3);
@@ -2941,6 +3048,50 @@ export class GameRenderer3D {
     for (const gv of this.guideVisuals) {
       gv.mat.opacity = 0.26 + 0.34 * (0.5 + 0.5 * Math.sin(decorTime * 5 - gv.phase));
     }
+  }
+
+  private updateFlowPath(sim: GameSimulation): void {
+    if (this.flowBeads.length === 0 || this.flowPathTotalLen < 8) return;
+    const count = this.flowBeads.length;
+    const spacing = this.flowPathTotalLen / count;
+    const offset = (sim.simTime * 165) % spacing;
+
+    for (let i = 0; i < count; i++) {
+      const d = (offset + i * spacing) % this.flowPathTotalLen;
+      const s = this.sampleRailAtDist(this.flowPathPoints, this.flowPathCumLens, d);
+      const pulse = 0.85 + 0.35 * Math.sin(sim.simTime * 4.5 + i * 0.9);
+      const bead = this.flowBeads[i];
+      bead.position.set(s.x, -s.y, -16.5);
+      bead.scale.setScalar(pulse);
+    }
+    if (this.flowBeadMat) {
+      this.flowBeadMat.opacity = 0.42 + 0.16 * Math.sin(sim.simTime * 3.2);
+    }
+  }
+
+  private updateRecoveryBeacon(sim: GameSimulation): void {
+    const target = sim.recoveryTarget;
+    if (!target || target.urgency <= 0.05 || !sim.drone.alive) {
+      this.recoveryBeaconGroup.visible = false;
+      return;
+    }
+
+    const urgency = Math.min(1, target.urgency);
+    const pulse = 0.5 + 0.5 * Math.sin(sim.simTime * 7.5);
+    const isRail = target.kind === 'rail';
+
+    this.recoveryBeaconGroup.visible = true;
+    this.recoveryBeaconGroup.position.set(target.pos.x, -target.pos.y, 0);
+
+    const outerScale = 0.9 + pulse * 0.55;
+    this.recoveryOuterRing.scale.setScalar(outerScale);
+    this.recoveryOuterMat.color.setHex(isRail ? 0x7dffb3 : 0xffd54f);
+    this.recoveryOuterMat.opacity = urgency * (0.45 + pulse * 0.45);
+
+    const innerScale = 0.85 + (1 - pulse) * 0.4;
+    this.recoveryInnerRing.scale.setScalar(innerScale);
+    this.recoveryInnerMat.color.setHex(isRail ? 0xffd54f : 0x7dffb3);
+    this.recoveryInnerMat.opacity = urgency * (0.55 + (1 - pulse) * 0.35);
   }
 
   private updateDrone(sim: GameSimulation, dt: number): void {
@@ -3347,6 +3498,7 @@ export class GameRenderer3D {
 
     this.drawFloatingTexts2D(sim);
     this.drawLastShardPointers2D(sim);
+    this.drawRecoveryPointer2D(sim);
     this.drawMinimap2D(sim);
   }
 
@@ -3424,6 +3576,92 @@ export class GameRenderer3D {
     }
   }
 
+  private drawRecoveryPointer2D(sim: GameSimulation): void {
+    const target = sim.recoveryTarget;
+    if (!target || target.urgency <= 0.05 || !sim.drone.alive) return;
+
+    const droneProj = this.projectWorldToScreen(sim.drone.pos.x, sim.drone.pos.y, 12);
+    if (!droneProj.visible) return;
+    const wdx = target.pos.x - sim.drone.pos.x;
+    const wdy = target.pos.y - sim.drone.pos.y;
+    const wDist = Math.hypot(wdx, wdy);
+    if (wDist < 65) return;
+    const sampleDist = Math.min(wDist, 260);
+    const targetProj = this.projectWorldToScreen(
+      sim.drone.pos.x + (wdx / wDist) * sampleDist,
+      sim.drone.pos.y + (wdy / wDist) * sampleDist,
+      12
+    );
+
+    const dx = targetProj.x - droneProj.x;
+    const dy = targetProj.y - droneProj.y;
+    const dLen = Math.hypot(dx, dy);
+    if (dLen < 24) return;
+
+    const ux = dx / dLen;
+    const uy = dy / dLen;
+    const angle = Math.atan2(uy, ux);
+    const urgency = Math.min(1, target.urgency);
+    const pulse = 0.5 + 0.5 * Math.sin(sim.simTime * 7.5);
+    const isRail = target.kind === 'rail';
+    const primaryColor = isRail ? '#7dffb3' : this.isClayTheme() ? '#ffe082' : '#ffd166';
+
+    const orbitR = 52;
+    const px = droneProj.x + ux * orbitR;
+    const py = droneProj.y + uy * orbitR;
+
+    const ctx = this.overlayCtx;
+    ctx.save();
+    ctx.globalAlpha = Math.min(1, 0.35 + urgency * 0.65);
+    ctx.translate(px, py);
+    ctx.rotate(angle);
+    const s = 1 + pulse * 0.14;
+    ctx.scale(s, s);
+    ctx.fillStyle = primaryColor;
+    ctx.strokeStyle = 'rgba(8, 14, 28, 0.92)';
+    ctx.lineWidth = 2.2;
+    ctx.shadowColor = primaryColor;
+    ctx.shadowBlur = 10;
+    ctx.beginPath();
+    ctx.moveTo(11, 0);
+    ctx.lineTo(-6, -7.5);
+    ctx.lineTo(-2.5, 0);
+    ctx.lineTo(-6, 7.5);
+    ctx.closePath();
+    ctx.fill();
+    ctx.stroke();
+    ctx.restore();
+
+    // Compact pill badge (TRACK / RAIL) when urgency > 0.45
+    if (urgency > 0.45) {
+      const labelDist = orbitR + 24;
+      const lx = droneProj.x + ux * labelDist;
+      const ly = droneProj.y + uy * labelDist;
+      const text = target.label || (isRail ? 'RAIL' : 'TRACK');
+
+      ctx.save();
+      ctx.globalAlpha = Math.min(1, (urgency - 0.45) / 0.35);
+      ctx.font = '700 9.5px Consolas, monospace';
+      const tw = ctx.measureText(text).width;
+      const pw = tw + 11;
+      const ph = 15;
+
+      ctx.fillStyle = this.isClayTheme() ? 'rgba(32, 20, 26, 0.9)' : 'rgba(8, 14, 28, 0.88)';
+      ctx.strokeStyle = primaryColor;
+      ctx.lineWidth = 1.4;
+      ctx.beginPath();
+      ctx.roundRect(lx - pw / 2, ly - ph / 2, pw, ph, 7.5);
+      ctx.fill();
+      ctx.stroke();
+
+      ctx.fillStyle = primaryColor;
+      ctx.textAlign = 'center';
+      ctx.textBaseline = 'middle';
+      ctx.fillText(text, lx, ly + 0.5);
+      ctx.restore();
+    }
+  }
+
   private drawMinimap2D(sim: GameSimulation): void {
     const ctx = this.overlayCtx;
     const p = this.activeTheme.palette;
@@ -3449,6 +3687,24 @@ export class GameRenderer3D {
     ctx.roundRect(x0, y0, size, size, isClay ? 14 : 10);
     ctx.fill();
     ctx.stroke();
+
+    // Master Golden Flow Path trajectory on minimap
+    if (sim.arena.flowPath && sim.arena.flowPath.length >= 2) {
+      const fp = sim.arena.flowPath;
+      ctx.save();
+      ctx.setLineDash([4, 4]);
+      ctx.strokeStyle = isClay ? 'rgba(255, 213, 79, 0.55)' : 'rgba(255, 209, 102, 0.5)';
+      ctx.lineWidth = 1.5;
+      ctx.lineCap = 'round';
+      ctx.lineJoin = 'round';
+      ctx.beginPath();
+      ctx.moveTo(ox + fp[0].x * scale, oy + fp[0].y * scale);
+      for (let i = 1; i < fp.length; i++) {
+        ctx.lineTo(ox + fp[i].x * scale, oy + fp[i].y * scale);
+      }
+      ctx.stroke();
+      ctx.restore();
+    }
 
     // Mag-Rails
     for (const rail of sim.magRails) {
@@ -3530,6 +3786,27 @@ export class GameRenderer3D {
     for (const s of sim.shards) {
       if (s.collected) continue;
       ctx.fillRect(ox + s.pos.x * scale - 1.1, oy + s.pos.y * scale - 1.1, 2.2, 2.2);
+    }
+
+    // Off-Track Recovery Beacon dot on minimap
+    if (sim.recoveryTarget && sim.recoveryTarget.urgency > 0.05) {
+      const rt = sim.recoveryTarget;
+      const rx = ox + rt.pos.x * scale;
+      const ry = oy + rt.pos.y * scale;
+      const pulse = 0.5 + 0.5 * Math.sin(sim.simTime * 8);
+      const beaconCol = rt.kind === 'rail' ? '#7dffb3' : '#ffd54f';
+      ctx.save();
+      ctx.globalAlpha = Math.min(1, rt.urgency);
+      ctx.strokeStyle = beaconCol;
+      ctx.lineWidth = 1.5;
+      ctx.beginPath();
+      ctx.arc(rx, ry, 4.2 + pulse * 3.5, 0, Math.PI * 2);
+      ctx.stroke();
+      ctx.fillStyle = beaconCol;
+      ctx.beginPath();
+      ctx.arc(rx, ry, 2.5, 0, Math.PI * 2);
+      ctx.fill();
+      ctx.restore();
     }
 
     // Drone marker

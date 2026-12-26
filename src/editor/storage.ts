@@ -91,6 +91,9 @@ export function deepCopyArena(arena: ArenaDefinition): ArenaDefinition {
       pos: cloneVec(g.pos),
       angle: g.angle,
     })),
+    ...(arena.flowPath && arena.flowPath.length > 0
+      ? { flowPath: arena.flowPath.map(cloneVec) }
+      : {}),
   };
 }
 
@@ -151,6 +154,9 @@ export function computeArenaBounds(arena: ArenaDefinition): {
   }
   for (const g of arena.guides ?? []) {
     include(g.pos.x, g.pos.y, 30);
+  }
+  for (const fp of arena.flowPath ?? []) {
+    include(fp.x, fp.y, 40);
   }
 
   if (!Number.isFinite(minX) || !Number.isFinite(minY)) {
@@ -278,6 +284,31 @@ export function createBlankArena(
     });
   }
 
+  // Starter golden flow trajectory loop connecting Spawn -> Mag-Rail -> Hub 1 -> Hub 2 -> return sweep
+  const flowPath: Vec2[] = [
+    ...sampleCubicBezier(
+      { x: -1080, y: 260 },
+      { x: -1360, y: 200 },
+      { x: -1400, y: -440 },
+      { x: -920, y: -780 },
+      6
+    ),
+    ...sampleCubicBezier(
+      { x: -920, y: -780 },
+      { x: -320, y: -820 },
+      { x: 460, y: -540 },
+      { x: 860, y: 120 },
+      6
+    ).slice(1),
+    ...sampleCubicBezier(
+      { x: 860, y: 120 },
+      { x: 760, y: 660 },
+      { x: -420, y: 740 },
+      { x: -1040, y: 340 },
+      6
+    ).slice(1),
+  ];
+
   const arena: ArenaDefinition = {
     id: generateCustomArenaId(),
     name: name.trim() || 'Custom Blueprint',
@@ -295,6 +326,7 @@ export function createBlankArena(
     prisms: [],
     shards,
     guides,
+    flowPath,
   };
 
   arena.bounds = computeArenaBounds(arena);
@@ -464,6 +496,14 @@ export function sanitizeArena(raw: unknown, ensureCustomId = false): ArenaDefini
     });
   }
 
+  const flowPath: Vec2[] = [];
+  if (Array.isArray(raw.flowPath)) {
+    for (const item of raw.flowPath) {
+      const pt = readVec2(item);
+      if (pt) flowPath.push(pt);
+    }
+  }
+
   const arena: ArenaDefinition = {
     id,
     name,
@@ -481,6 +521,7 @@ export function sanitizeArena(raw: unknown, ensureCustomId = false): ArenaDefini
     prisms,
     shards,
     guides,
+    ...(flowPath.length >= 2 ? { flowPath } : {}),
   };
 
   arena.bounds = computeArenaBounds(arena);

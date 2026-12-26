@@ -11,6 +11,7 @@ export interface TuningConfig {
   launchSpeed: number;
   latchRange: number;
   minOrbitRadius: number;
+  maxAngularSpeed: number;
   reelRate: number;
   reelAccel: number;
   apexThresholdDeg: number;
@@ -25,7 +26,8 @@ export const DEFAULT_TUNING: TuningConfig = {
   surgeSpeed: 1450,
   launchSpeed: 640,
   latchRange: 340,
-  minOrbitRadius: 68,
+  minOrbitRadius: 86,
+  maxAngularSpeed: 5.2,
   reelRate: 195,
   reelAccel: 440,
   apexThresholdDeg: 115,
@@ -144,6 +146,14 @@ export interface TetherState {
   apexReady: boolean;
   reeling: boolean;
   elasticStretch: number;
+  storedSpeed: number;
+}
+
+export interface RecoveryTarget {
+  pos: Vec2;
+  kind: 'rail' | 'hub' | 'shard';
+  label: string;
+  urgency: number;
 }
 
 export interface RailRideState {
@@ -196,6 +206,7 @@ export interface ArenaDefinition {
   prisms: Omit<PrismTarget, 'destroyed' | 'hitFlash'>[];
   shards: Omit<Shard, 'collected' | 'collectAnim'>[];
   guides: GuideChevron[];
+  flowPath?: Vec2[];
 }
 
 export interface InputState {

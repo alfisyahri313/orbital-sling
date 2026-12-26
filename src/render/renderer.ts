@@ -120,6 +120,7 @@ export class GameRenderer {
     ctx.translate(-sim.camera.x, -sim.camera.y);
 
     this.drawCyberGrid(sim, theme);
+    this.drawFlowPath(sim, theme);
     this.drawMagRails(sim, theme);
     this.drawGuides(sim);
     this.drawWalls(sim, theme);
@@ -134,6 +135,7 @@ export class GameRenderer {
     this.drawTrail(sim, theme);
     this.drawDrone(sim, theme);
     this.drawLastShardPointers(sim);
+    this.drawRecoveryBeacon(sim, theme);
     this.drawParticles(sim, theme);
     this.drawTexts(sim);
 
@@ -230,6 +232,52 @@ export class GameRenderer {
       ctx.lineTo(maxX, y);
     }
     ctx.stroke();
+  }
+
+  private drawFlowPath(sim: GameSimulation, theme: VisualThemeSpec): void {
+    const pts = sim.arena.flowPath;
+    if (!pts || pts.length < 2) return;
+
+    const ctx = this.ctx;
+    const isClay = theme.materialStyle === 'clay';
+
+    // Cumulative arc lengths for gliding flow beads
+    const cumLens: number[] = [0];
+    let totalLen = 0;
+    for (let i = 1; i < pts.length; i++) {
+      totalLen += dist(pts[i - 1], pts[i]);
+      cumLens.push(totalLen);
+    }
+    if (totalLen < 8) return;
+
+    ctx.save();
+    ctx.lineCap = 'round';
+    ctx.lineJoin = 'round';
+    ctx.setLineDash([18, 18]);
+    ctx.lineDashOffset = -sim.simTime * 38;
+    ctx.strokeStyle = isClay ? 'rgba(255, 213, 79, 0.24)' : 'rgba(255, 209, 102, 0.2)';
+    ctx.lineWidth = 3;
+    this.tracePolyline(ctx, pts);
+    ctx.stroke();
+    ctx.setLineDash([]);
+
+    // Gentle pulsing flow beads gliding along the golden trajectory
+    const beadCount = 10;
+    const spacing = totalLen / beadCount;
+    const offset = (sim.simTime * 155) % spacing;
+    for (let i = 0; i < beadCount; i++) {
+      const d = (offset + i * spacing) % totalLen;
+      const s = this.sampleRailAtDist(pts, cumLens, d);
+      const pulse = 0.65 + 0.35 * Math.sin(sim.simTime * 4.5 + i * 0.9);
+      ctx.fillStyle = isClay
+        ? `rgba(255, 224, 130, ${0.34 + pulse * 0.32})`
+        : `rgba(255, 209, 102, ${0.3 + pulse * 0.35})`;
+      ctx.beginPath();
+      ctx.arc(s.x, s.y, 3.6 + pulse * 1.8, 0, Math.PI * 2);
+      ctx.fill();
+    }
+
+    ctx.restore();
   }
 
   private drawMagRails(sim: GameSimulation, theme: VisualThemeSpec): void {
@@ -1257,6 +1305,98 @@ export class GameRenderer {
     }
   }
 
+  private drawRecoveryBeacon(sim: GameSimulation, theme: VisualThemeSpec): void {
+    const target = sim.recoveryTarget;
+    if (!target || target.urgency <= 0.05 || !sim.drone.alive) return;
+
+    const ctx = this.ctx;
+    const urgency = Math.min(1, target.urgency);
+    const pulse = 0.5 + 0.5 * Math.sin(sim.simTime * 7.5);
+    const isRail = target.kind === 'rail';
+    const primaryColor = isRail ? '#7dffb3' : theme.materialStyle === 'clay' ? '#ffe082' : '#ffd166';
+    const accentColor = isRail ? '#ffd166' : '#7dffb3';
+
+    // 1. Pulsing world-space target beacon ring at recoveryTarget.pos
+    ctx.save();
+    ctx.translate(target.pos.x, target.pos.y);
+    ctx.globalAlpha = urgency * (0.48 + pulse * 0.42);
+    ctx.strokeStyle = primaryColor;
+    ctx.lineWidth = 3;
+    ctx.beginPath();
+    ctx.arc(0, 0, 22 + pulse * 14, 0, Math.PI * 2);
+    ctx.stroke();
+
+    ctx.strokeStyle = accentColor;
+    ctx.lineWidth = 2;
+    ctx.beginPath();
+    ctx.arc(0, 0, 12 + (1 - pulse) * 8, 0, Math.PI * 2);
+    ctx.stroke();
+    ctx.restore();
+
+    // 2. Orbiting directional golden-emerald chevron + optional compact pill around drone
+    const dx = target.pos.x - sim.drone.pos.x;
+    const dy = target.pos.y - sim.drone.pos.y;
+    const dLen = Math.hypot(dx, dy);
+    if (dLen < 80) return;
+
+    const ux = dx / dLen;
+    const uy = dy / dLen;
+    const angle = Math.atan2(uy, ux);
+    const orbitR = 52 / Math.max(0.55, this.getEffectiveZoom(sim));
+    const px = sim.drone.pos.x + ux * orbitR;
+    const py = sim.drone.pos.y + uy * orbitR;
+
+    ctx.save();
+    ctx.globalAlpha = Math.min(1, 0.35 + urgency * 0.65);
+    ctx.translate(px, py);
+    ctx.rotate(angle);
+
+    // Chevron arrow
+    const s = 1 + pulse * 0.14;
+    ctx.scale(s, s);
+    ctx.fillStyle = primaryColor;
+    ctx.strokeStyle = 'rgba(8, 14, 28, 0.9)';
+    ctx.lineWidth = 2.2;
+    ctx.beginPath();
+    ctx.moveTo(12, 0);
+    ctx.lineTo(-6, -8);
+    ctx.lineTo(-2.5, 0);
+    ctx.lineTo(-6, 8);
+    ctx.closePath();
+    ctx.fill();
+    ctx.stroke();
+    ctx.restore();
+
+    // Compact pill label (TRACK / RAIL) when urgency > 0.45
+    if (urgency > 0.45) {
+      const labelDist = orbitR + 22 / Math.max(0.55, this.getEffectiveZoom(sim));
+      const lx = sim.drone.pos.x + ux * labelDist;
+      const ly = sim.drone.pos.y + uy * labelDist;
+      const text = target.label || (isRail ? 'RAIL' : 'TRACK');
+
+      ctx.save();
+      ctx.globalAlpha = Math.min(1, (urgency - 0.45) / 0.35);
+      ctx.font = '700 10px Consolas, monospace';
+      const tw = ctx.measureText(text).width;
+      const pw = tw + 12;
+      const ph = 16;
+
+      ctx.fillStyle = 'rgba(10, 14, 28, 0.88)';
+      ctx.strokeStyle = primaryColor;
+      ctx.lineWidth = 1.4;
+      ctx.beginPath();
+      ctx.roundRect(lx - pw / 2, ly - ph / 2, pw, ph, 8);
+      ctx.fill();
+      ctx.stroke();
+
+      ctx.fillStyle = primaryColor;
+      ctx.textAlign = 'center';
+      ctx.textBaseline = 'middle';
+      ctx.fillText(text, lx, ly + 0.5);
+      ctx.restore();
+    }
+  }
+
   private drawRings(sim: GameSimulation): void {
     const ctx = this.ctx;
     for (const r of sim.rings) {
@@ -1325,6 +1465,24 @@ export class GameRenderer {
     ctx.roundRect(x0, y0, size, size, isClay ? 14 : 10);
     ctx.fill();
     ctx.stroke();
+
+    // Master Golden Flow Path trajectory on minimap
+    if (sim.arena.flowPath && sim.arena.flowPath.length >= 2) {
+      const fp = sim.arena.flowPath;
+      ctx.save();
+      ctx.setLineDash([4, 4]);
+      ctx.strokeStyle = isClay ? 'rgba(255, 213, 79, 0.55)' : 'rgba(255, 209, 102, 0.5)';
+      ctx.lineWidth = 1.5;
+      ctx.lineCap = 'round';
+      ctx.lineJoin = 'round';
+      ctx.beginPath();
+      ctx.moveTo(ox + fp[0].x * scale, oy + fp[0].y * scale);
+      for (let i = 1; i < fp.length; i++) {
+        ctx.lineTo(ox + fp[i].x * scale, oy + fp[i].y * scale);
+      }
+      ctx.stroke();
+      ctx.restore();
+    }
 
     // Mag-Rails on minimap
     for (const rail of sim.magRails) {
@@ -1397,6 +1555,27 @@ export class GameRenderer {
     for (const s of sim.shards) {
       if (s.collected) continue;
       ctx.fillRect(ox + s.pos.x * scale - 1.1, oy + s.pos.y * scale - 1.1, 2.2, 2.2);
+    }
+
+    // Off-Track Recovery Beacon dot on minimap
+    if (sim.recoveryTarget && sim.recoveryTarget.urgency > 0.05) {
+      const rt = sim.recoveryTarget;
+      const rx = ox + rt.pos.x * scale;
+      const ry = oy + rt.pos.y * scale;
+      const pulse = 0.5 + 0.5 * Math.sin(sim.simTime * 8);
+      const beaconCol = rt.kind === 'rail' ? '#7dffb3' : '#ffd54f';
+      ctx.save();
+      ctx.globalAlpha = Math.min(1, rt.urgency);
+      ctx.strokeStyle = beaconCol;
+      ctx.lineWidth = 1.5;
+      ctx.beginPath();
+      ctx.arc(rx, ry, 4.2 + pulse * 3.5, 0, Math.PI * 2);
+      ctx.stroke();
+      ctx.fillStyle = beaconCol;
+      ctx.beginPath();
+      ctx.arc(rx, ry, 2.5, 0, Math.PI * 2);
+      ctx.fill();
+      ctx.restore();
     }
 
     // Drone marker

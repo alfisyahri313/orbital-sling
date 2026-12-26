@@ -26,6 +26,7 @@ import {
 
 export type EditorTool =
   | 'select'
+  | 'flow-path'
   | 'wall-safe'
   | 'wall-hazard'
   | 'mag-rail'
@@ -53,7 +54,9 @@ type SelectionRef =
   | { kind: 'shard'; index: number }
   | { kind: 'guide'; index: number }
   | { kind: 'wall'; index: number }
-  | { kind: 'magRail'; index: number };
+  | { kind: 'magRail'; index: number }
+  | { kind: 'flowPath' }
+  | { kind: 'flowPoint'; index: number };
 
 type DragMode =
   | { kind: 'move-object'; ref: SelectionRef; startWorld: Vec2; baseArena: ArenaDefinition }
@@ -65,6 +68,7 @@ type DragMode =
       baseArena: ArenaDefinition;
     }
   | { kind: 'rail-vertex'; railIndex: number; pointIndex: number; baseArena: ArenaDefinition }
+  | { kind: 'flow-vertex'; pointIndex: number; baseArena: ArenaDefinition }
   | { kind: 'aim-ring'; index: number; baseArena: ArenaDefinition }
   | { kind: 'aim-spawn'; baseArena: ArenaDefinition }
   | { kind: 'place-ring'; origin: Vec2; angle: number; hasDragged: boolean }
@@ -100,7 +104,15 @@ const TOOLS: ToolMeta[] = [
     label: 'Select / Move',
     hotkey: 'V',
     icon: '✥',
-    hint: 'Click to select · Drag objects, vertices, or aim handles · Del removes · F flips spikes',
+    hint: 'Click to select · Drag objects, vertices, flow waypoints, or aim handles · Del removes · F flips spikes',
+  },
+  {
+    id: 'flow-path',
+    label: 'Flow Path',
+    hotkey: 'P',
+    icon: '⤳',
+    accent: 'tool-gold',
+    hint: 'Click waypoints to sketch the master golden flow trajectory · Double-click / Right-click / Enter finishes',
   },
   {
     id: 'wall-safe',
@@ -302,6 +314,7 @@ export class LevelEditor {
   private defaultRingSpeed = 1220;
   private arcShardCount = 6;
   private arcIncludeGuides = true;
+  private flowSmoothCurve = true;
   private shardColorCursor = 0;
 
   private gridSnap = true;
@@ -333,6 +346,7 @@ export class LevelEditor {
   private dragDirty = false;
   private activeChain: Vec2[] = [];
   private activeRailControls: Vec2[] = [];
+  private activeFlowControls: Vec2[] = [];
   private lastClickTime = 0;
   private lastClickPos: Vec2 = { x: 0, y: 0 };
 
@@ -381,6 +395,7 @@ export class LevelEditor {
     this.drag = null;
     this.activeChain = [];
     this.activeRailControls = [];
+    this.activeFlowControls = [];
     this.panning = false;
     this.panKeys.clear();
     this.isSpaceHeld = false;
@@ -404,6 +419,7 @@ export class LevelEditor {
     this.drag = null;
     this.activeChain = [];
     this.activeRailControls = [];
+    this.activeFlowControls = [];
     this.panning = false;
     this.panKeys.clear();
     this.isSpaceHeld = false;
@@ -621,6 +637,7 @@ export class LevelEditor {
           this.selection = null;
           this.activeChain = [];
           this.activeRailControls = [];
+          this.activeFlowControls = [];
           this.syncHeaderInputs();
           this.syncChainBanner();
           this.renderInspector();
@@ -672,6 +689,7 @@ export class LevelEditor {
         this.selection = null;
         this.activeChain = [];
         this.activeRailControls = [];
+        this.activeFlowControls = [];
         this.syncHeaderInputs();
         this.syncChainBanner();
         this.renderInspector();
@@ -825,6 +843,9 @@ export class LevelEditor {
     } else if (this.activeRailControls.length > 0) {
       this.chainBannerEl.classList.remove('hidden');
       this.chainBannerText.textContent = `Mag-Rail Spline (${this.activeRailControls.length} control pts) · Need 2+ pts`;
+    } else if (this.activeFlowControls.length > 0) {
+      this.chainBannerEl.classList.remove('hidden');
+      this.chainBannerText.textContent = `Flow Path (${this.activeFlowControls.length} waypoints) · Double-click / Enter finishes`;
     } else {
       this.chainBannerEl.classList.add('hidden');
     }
@@ -865,6 +886,7 @@ export class LevelEditor {
     this.selection = null;
     this.activeChain = [];
     this.activeRailControls = [];
+    this.activeFlowControls = [];
     this.syncHeaderInputs();
     this.syncUndoButtons();
     this.syncChainBanner();
@@ -879,6 +901,7 @@ export class LevelEditor {
     this.selection = null;
     this.activeChain = [];
     this.activeRailControls = [];
+    this.activeFlowControls = [];
     this.syncHeaderInputs();
     this.syncUndoButtons();
     this.syncChainBanner();
@@ -1027,6 +1050,28 @@ export class LevelEditor {
       }
     }
 
+    // 10. Master Flow Path (individual waypoint first, then ribbon segment)
+    const flow = this.arena.flowPath;
+    if (flow && flow.length > 0) {
+      const ptRad = Math.max(16, 15 / this.zoom);
+      for (let i = flow.length - 1; i >= 0; i--) {
+        if (dist(worldPos, flow[i]) <= ptRad) {
+          return this.tool === 'eraser' ? { kind: 'flowPoint', index: i } : { kind: 'flowPath' };
+        }
+      }
+      const flowSegHitSq = Math.pow(14 + pad * 0.5, 2);
+      for (let i = 0; i < flow.length - 1; i++) {
+        const res = closestPointOnSegment(worldPos, flow[i], flow[i + 1]);
+        if (res.distSq <= flowSegHitSq) {
+          if (this.tool === 'eraser') {
+            const nearer = dist(worldPos, flow[i]) <= dist(worldPos, flow[i + 1]) ? i : i + 1;
+            return { kind: 'flowPoint', index: nearer };
+          }
+          return { kind: 'flowPath' };
+        }
+      }
+    }
+
     return null;
   }
 
@@ -1069,6 +1114,28 @@ export class LevelEditor {
             kind: 'rail-vertex',
             railIndex: this.selection.index,
             pointIndex: i,
+            baseArena: deepCopyArena(this.arena),
+          };
+        }
+      }
+    }
+
+    if (this.selection.kind === 'flowPath') {
+      const flow = this.arena.flowPath;
+      if (flow) {
+        let bestIdx = -1;
+        let bestDist = handleRad;
+        for (let i = 0; i < flow.length; i++) {
+          const d = dist(worldPos, flow[i]);
+          if (d <= bestDist) {
+            bestDist = d;
+            bestIdx = i;
+          }
+        }
+        if (bestIdx >= 0) {
+          return {
+            kind: 'flow-vertex',
+            pointIndex: bestIdx,
             baseArena: deepCopyArena(this.arena),
           };
         }
@@ -1139,6 +1206,17 @@ export class LevelEditor {
       case 'magRail':
         this.arena.magRails.splice(ref.index, 1);
         break;
+      case 'flowPath':
+        this.arena.flowPath = undefined;
+        break;
+      case 'flowPoint':
+        if (this.arena.flowPath && ref.index >= 0 && ref.index < this.arena.flowPath.length) {
+          this.arena.flowPath.splice(ref.index, 1);
+          if (this.arena.flowPath.length < 2) {
+            this.arena.flowPath = undefined;
+          }
+        }
+        break;
     }
     this.selection = null;
     this.hoverRef = null;
@@ -1171,13 +1249,44 @@ export class LevelEditor {
       this.activeRailControls = [];
       this.syncChainBanner();
     }
+
+    if (this.activeFlowControls.length >= 2) {
+      const finalPts = this.flowSmoothCurve
+        ? sampleCatmullRom(this.activeFlowControls, 4)
+        : this.activeFlowControls.map((p) => ({ x: Math.round(p.x), y: Math.round(p.y) }));
+      this.pushHistory();
+      this.arena.flowPath = finalPts;
+      this.arena.bounds = computeArenaBounds(this.arena);
+      this.activeFlowControls = [];
+      this.syncChainBanner();
+      this.renderInspector();
+      this.showToast(`Updated Flow Path (${finalPts.length} pts)`);
+    } else if (this.activeFlowControls.length > 0) {
+      this.activeFlowControls = [];
+      this.syncChainBanner();
+    }
   }
 
   private cancelActiveDrawing(): void {
     this.activeChain = [];
     this.activeRailControls = [];
+    this.activeFlowControls = [];
     this.drag = null;
     this.syncChainBanner();
+  }
+
+  private clearFlowPath(): void {
+    if (!this.arena.flowPath || this.arena.flowPath.length === 0) {
+      this.showToast('No Flow Path to clear');
+      return;
+    }
+    this.pushHistory();
+    this.arena.flowPath = undefined;
+    if (this.selection?.kind === 'flowPath' || this.selection?.kind === 'flowPoint') {
+      this.selection = null;
+    }
+    this.renderInspector();
+    this.showToast('Cleared master Flow Path');
   }
 
   // Mouse handlers
@@ -1221,6 +1330,27 @@ export class LevelEditor {
         this.selection = hit;
         this.renderInspector();
         if (hit) {
+          if (hit.kind === 'flowPath' && this.arena.flowPath) {
+            const handleRad = Math.max(16, 15 / this.zoom);
+            let bestIdx = -1;
+            let bestDist = handleRad;
+            for (let i = 0; i < this.arena.flowPath.length; i++) {
+              const d = dist(this.mouseWorld, this.arena.flowPath[i]);
+              if (d <= bestDist) {
+                bestDist = d;
+                bestIdx = i;
+              }
+            }
+            if (bestIdx >= 0) {
+              this.drag = {
+                kind: 'flow-vertex',
+                pointIndex: bestIdx,
+                baseArena: deepCopyArena(this.arena),
+              };
+              this.dragDirty = false;
+              return;
+            }
+          }
           this.drag = {
             kind: 'move-object',
             ref: hit,
@@ -1228,6 +1358,19 @@ export class LevelEditor {
             baseArena: deepCopyArena(this.arena),
           };
           this.dragDirty = false;
+        }
+        break;
+      }
+
+      case 'flow-path': {
+        if (isDoubleClick && this.activeFlowControls.length >= 2) {
+          this.finishActiveDrawing();
+          return;
+        }
+        const last = this.activeFlowControls[this.activeFlowControls.length - 1];
+        if (!last || dist(last, snapped) >= 18) {
+          this.activeFlowControls.push(snapped);
+          this.syncChainBanner();
         }
         break;
       }
@@ -1489,6 +1632,14 @@ export class LevelEditor {
               y: pt.y + dy,
             }));
             break;
+          case 'flowPath':
+            if (base.flowPath) {
+              this.arena.flowPath = base.flowPath.map((pt) => ({
+                x: pt.x + dx,
+                y: pt.y + dy,
+              }));
+            }
+            break;
         }
         break;
       }
@@ -1509,6 +1660,14 @@ export class LevelEditor {
         const rail = this.arena.magRails[this.drag.railIndex];
         if (rail && rail.points[this.drag.pointIndex]) {
           rail.points[this.drag.pointIndex] = { ...snapped };
+        }
+        break;
+      }
+
+      case 'flow-vertex': {
+        this.dragDirty = true;
+        if (this.arena.flowPath && this.arena.flowPath[this.drag.pointIndex]) {
+          this.arena.flowPath[this.drag.pointIndex] = { ...snapped };
         }
         break;
       }
@@ -1598,7 +1757,11 @@ export class LevelEditor {
       this.panButton = null;
       this.updateCanvasCursor();
       if (wasQuickRightClick) {
-        if (this.activeChain.length > 0 || this.activeRailControls.length > 0) {
+        if (
+          this.activeChain.length > 0 ||
+          this.activeRailControls.length > 0 ||
+          this.activeFlowControls.length > 0
+        ) {
           this.finishActiveDrawing();
         } else if (this.tool !== 'select') {
           this.setTool('select');
@@ -1615,6 +1778,7 @@ export class LevelEditor {
       case 'move-object':
       case 'wall-vertex':
       case 'rail-vertex':
+      case 'flow-vertex':
       case 'aim-ring':
       case 'aim-spawn': {
         if (this.dragDirty) {
@@ -1780,6 +1944,11 @@ export class LevelEditor {
         e.stopImmediatePropagation();
         this.setTool('select');
         break;
+      case 'KeyP':
+        e.preventDefault();
+        e.stopImmediatePropagation();
+        this.setTool('flow-path');
+        break;
       case 'Digit2':
         e.preventDefault();
         e.stopImmediatePropagation();
@@ -1858,7 +2027,11 @@ export class LevelEditor {
         this.showToast(`Arc Brush: ${this.arcShardCount} shards`);
         break;
       case 'Enter':
-        if (this.activeChain.length > 0 || this.activeRailControls.length > 0) {
+        if (
+          this.activeChain.length > 0 ||
+          this.activeRailControls.length > 0 ||
+          this.activeFlowControls.length > 0
+        ) {
           e.preventDefault();
           e.stopImmediatePropagation();
           this.finishActiveDrawing();
@@ -1867,7 +2040,12 @@ export class LevelEditor {
       case 'Escape':
         e.preventDefault();
         e.stopImmediatePropagation();
-        if (this.activeChain.length > 0 || this.activeRailControls.length > 0 || this.drag) {
+        if (
+          this.activeChain.length > 0 ||
+          this.activeRailControls.length > 0 ||
+          this.activeFlowControls.length > 0 ||
+          this.drag
+        ) {
           this.cancelActiveDrawing();
         } else if (this.selection) {
           this.selection = null;
@@ -2000,11 +2178,18 @@ export class LevelEditor {
         <div class="os-stat-box"><span>PRISMS</span><span>${this.arena.prisms.length}</span></div>
         <div class="os-stat-box"><span>SHARDS</span><span>${this.arena.shards.length}</span></div>
       </div>
+      <div class="os-insp-row-inline">
+        <span style="font-family:var(--ed-mono);font-size:10px;color:var(--ed-gold);">FLOW PATH: ${this.arena.flowPath?.length ?? 0} PTS</span>
+        <button type="button" class="os-ed-btn" style="height:24px;padding:0 8px;font-size:10px;" data-el="clear-flow-btn" ${(this.arena.flowPath?.length ?? 0) === 0 ? 'disabled' : ''}>⊘ Clear Flow</button>
+      </div>
       <div class="os-insp-row">
         <div class="os-insp-label"><span>Subtitle</span></div>
         <input class="os-insp-input" type="text" maxlength="90" data-el="subtitle-input" />
       </div>
     `;
+    statsCard.querySelector('[data-el="clear-flow-btn"]')?.addEventListener('click', () => {
+      this.clearFlowPath();
+    });
     const subInput = statsCard.querySelector('[data-el="subtitle-input"]') as HTMLInputElement;
     subInput.value = this.arena.subtitle;
     subInput.addEventListener('input', () => {
@@ -2037,6 +2222,40 @@ export class LevelEditor {
     card.className = 'os-insp-card';
 
     switch (this.tool) {
+      case 'flow-path': {
+        const ptCount = this.arena.flowPath?.length ?? 0;
+        card.innerHTML = `
+          <div class="os-insp-header">
+            <span class="os-insp-title">Flow Path Tool</span>
+            <span class="os-insp-tag">${ptCount} PTS</span>
+          </div>
+          <label class="os-insp-row-inline" style="font-size:11px;color:#cfe4ff;cursor:pointer;">
+            <span>Smooth Catmull-Rom Curve</span>
+            <input type="checkbox" ${this.flowSmoothCurve ? 'checked' : ''} data-opt="flow-smooth" />
+          </label>
+          <div class="os-insp-btn-row">
+            <button type="button" class="os-ed-btn" data-opt="flow-reverse" ${ptCount < 2 ? 'disabled' : ''}>⇄ Reverse</button>
+            <button type="button" class="os-ed-btn danger-btn" data-opt="flow-clear" ${ptCount === 0 ? 'disabled' : ''}>⊘ Clear Flow</button>
+          </div>
+          <div class="os-help-list">
+            <div>Click waypoints to sketch the arena's master golden trajectory. Double-click, right-click, or press <kbd>Enter</kbd> to commit.</div>
+          </div>
+        `;
+        const smoothCb = card.querySelector('[data-opt="flow-smooth"]') as HTMLInputElement;
+        smoothCb.addEventListener('change', () => {
+          this.flowSmoothCurve = smoothCb.checked;
+        });
+        card.querySelector('[data-opt="flow-reverse"]')?.addEventListener('click', () => {
+          if (this.arena.flowPath && this.arena.flowPath.length >= 2) {
+            this.pushHistory();
+            this.arena.flowPath.reverse();
+            this.showToast('Reversed Flow Path direction');
+          }
+        });
+        card.querySelector('[data-opt="flow-clear"]')?.addEventListener('click', () => this.clearFlowPath());
+        return card;
+      }
+
       case 'hub': {
         card.innerHTML = `
           <div class="os-insp-header">
@@ -2518,6 +2737,52 @@ export class LevelEditor {
         });
         break;
       }
+
+      case 'flowPath': {
+        const flow = this.arena.flowPath ?? [];
+        card.innerHTML = `
+          <div class="os-insp-header">
+            <span class="os-insp-title">Master Flow Path</span>
+            <span class="os-insp-tag">${flow.length} PTS</span>
+          </div>
+          <div class="os-insp-btn-row">
+            <button type="button" class="os-ed-btn" data-prop="flow-rev">⇄ Reverse Flow</button>
+            <button type="button" class="os-ed-btn" data-prop="flow-smooth">〰 Smooth</button>
+          </div>
+          <div class="os-help-list">
+            <div>Drag any golden waypoint node to reshape the trajectory, or use Eraser (<kbd>X</kbd>) to remove individual points.</div>
+          </div>
+        `;
+        card.querySelector('[data-prop="flow-rev"]')?.addEventListener('click', () => {
+          if (this.arena.flowPath && this.arena.flowPath.length >= 2) {
+            this.pushHistory();
+            this.arena.flowPath.reverse();
+            this.showToast('Reversed Flow Path direction');
+          }
+        });
+        card.querySelector('[data-prop="flow-smooth"]')?.addEventListener('click', () => {
+          if (this.arena.flowPath && this.arena.flowPath.length >= 3) {
+            this.pushHistory();
+            const pts = this.arena.flowPath;
+            const next = pts.map((p, i) => {
+              if (i === 0 || i === pts.length - 1) return { x: p.x, y: p.y };
+              return {
+                x: Math.round(pts[i - 1].x * 0.25 + p.x * 0.5 + pts[i + 1].x * 0.25),
+                y: Math.round(pts[i - 1].y * 0.25 + p.y * 0.5 + pts[i + 1].y * 0.25),
+              };
+            });
+            this.arena.flowPath = next;
+            this.showToast('Smoothed Flow Path waypoints');
+          }
+        });
+        const clearBtn = document.createElement('button');
+        clearBtn.type = 'button';
+        clearBtn.className = 'os-ed-btn danger-btn';
+        clearBtn.textContent = '⊘ Clear Flow Path (Del)';
+        clearBtn.addEventListener('click', () => this.clearFlowPath());
+        card.appendChild(clearBtn);
+        break;
+      }
     }
 
     return card;
@@ -2525,7 +2790,8 @@ export class LevelEditor {
 
   private updateStatusCounts(): void {
     if (!this.statusCountsEl) return;
-    this.statusCountsEl.textContent = `H:${this.arena.hubs.length} · W:${this.arena.walls.length} · R:${this.arena.magRails.length} · B:${this.arena.boostRings.length} · P:${this.arena.prisms.length} · S:${this.arena.shards.length}`;
+    const flowCount = this.arena.flowPath?.length ?? 0;
+    this.statusCountsEl.textContent = `H:${this.arena.hubs.length} · W:${this.arena.walls.length} · R:${this.arena.magRails.length} · B:${this.arena.boostRings.length} · P:${this.arena.prisms.length} · S:${this.arena.shards.length} · F:${flowCount}`;
   }
 
   // Render loop
@@ -2602,6 +2868,7 @@ export class LevelEditor {
 
     this.drawCadGrid(ctx);
     this.drawBoundsFrame(ctx);
+    this.drawFlowPath(ctx);
     this.drawMagRails(ctx);
     this.drawGuides(ctx);
     this.drawWalls(ctx);
@@ -2698,14 +2965,178 @@ export class LevelEditor {
 
   private isSelected(kind: SelectionRef['kind'], index?: number): boolean {
     if (!this.selection || this.selection.kind !== kind) return false;
-    if (kind === 'spawn') return true;
+    if (kind === 'spawn' || kind === 'flowPath') return true;
     return 'index' in this.selection && this.selection.index === index;
   }
 
   private isHovered(kind: SelectionRef['kind'], index?: number): boolean {
     if (!this.hoverRef || this.hoverRef.kind !== kind) return false;
-    if (kind === 'spawn') return true;
+    if (kind === 'spawn' || kind === 'flowPath') return true;
     return 'index' in this.hoverRef && this.hoverRef.index === index;
+  }
+
+  private drawFlowPath(ctx: CanvasRenderingContext2D): void {
+    const pts = this.arena.flowPath;
+    if (!pts || pts.length < 2) return;
+    const selected = this.isSelected('flowPath');
+    const hovered = this.isHovered('flowPath');
+    const hoveredPtIdx =
+      this.tool === 'eraser' && this.hoverRef?.kind === 'flowPoint' ? this.hoverRef.index : -1;
+    this.drawFlowRibbon(ctx, pts, selected, hovered, hoveredPtIdx, false);
+  }
+
+  private drawFlowRibbon(
+    ctx: CanvasRenderingContext2D,
+    points: Vec2[],
+    selected: boolean,
+    hovered: boolean,
+    hoveredEraseIdx: number,
+    isPreview: boolean
+  ): void {
+    if (points.length < 2) return;
+
+    const cumLens: number[] = [0];
+    let totalLen = 0;
+    for (let i = 1; i < points.length; i++) {
+      totalLen += dist(points[i - 1], points[i]);
+      cumLens.push(totalLen);
+    }
+    if (totalLen < 4) return;
+
+    const sampleAt = (target: number): { x: number; y: number; angle: number } => {
+      const clamped = clamp(target, 0, totalLen);
+      let sIdx = 0;
+      for (let i = 1; i < cumLens.length; i++) {
+        if (clamped <= cumLens[i] || i === cumLens.length - 1) {
+          sIdx = i - 1;
+          break;
+        }
+      }
+      const a = points[sIdx];
+      const b = points[sIdx + 1];
+      const segLen = Math.max(0.0001, cumLens[sIdx + 1] - cumLens[sIdx]);
+      const t = (clamped - cumLens[sIdx]) / segLen;
+      return {
+        x: a.x + (b.x - a.x) * t,
+        y: a.y + (b.y - a.y) * t,
+        angle: Math.atan2(b.y - a.y, b.x - a.x),
+      };
+    };
+
+    ctx.save();
+    ctx.lineJoin = 'round';
+    ctx.lineCap = 'round';
+    if (isPreview) ctx.globalAlpha = 0.85;
+
+    // 1. Soft luminous amber-gold outer ribbon aura
+    ctx.beginPath();
+    ctx.moveTo(points[0].x, points[0].y);
+    for (let i = 1; i < points.length; i++) ctx.lineTo(points[i].x, points[i].y);
+    ctx.strokeStyle = selected
+      ? 'rgba(255, 224, 130, 0.34)'
+      : hovered
+      ? 'rgba(255, 209, 102, 0.28)'
+      : 'rgba(255, 192, 66, 0.16)';
+    ctx.lineWidth = selected ? 18 : 13;
+    ctx.stroke();
+
+    // 2. Animated dashed golden-amber center flow line
+    ctx.beginPath();
+    ctx.moveTo(points[0].x, points[0].y);
+    for (let i = 1; i < points.length; i++) ctx.lineTo(points[i].x, points[i].y);
+    ctx.strokeStyle = selected ? '#fff0b3' : '#ffd166';
+    ctx.lineWidth = selected ? 4.2 : 3.2;
+    ctx.setLineDash([18, 12]);
+    ctx.lineDashOffset = -(this.animTime * 48);
+    ctx.stroke();
+    ctx.setLineDash([]);
+
+    // 3. Directional golden arrowheads spaced cleanly along trajectory
+    const arrowSpacing = Math.max(150, Math.min(260, totalLen / 10));
+    for (let d = arrowSpacing * 0.5; d < totalLen - 30; d += arrowSpacing) {
+      const s = sampleAt(d);
+      ctx.save();
+      ctx.translate(s.x, s.y);
+      ctx.rotate(s.angle);
+      ctx.fillStyle = selected ? '#fff4c8' : 'rgba(255, 214, 102, 0.92)';
+      ctx.beginPath();
+      ctx.moveTo(12, 0);
+      ctx.lineTo(-8, -8);
+      ctx.lineTo(-4, 0);
+      ctx.lineTo(-8, 8);
+      ctx.closePath();
+      ctx.fill();
+      ctx.restore();
+    }
+
+    // 4. Two animated tracer beads gliding continuously along the entire trajectory
+    const loopDuration = clamp(totalLen / 560, 4.5, 14);
+    const phaseBase = (this.animTime / loopDuration) % 1;
+    const beadPhases = [phaseBase, (phaseBase + 0.5) % 1];
+
+    for (const ph of beadPhases) {
+      const headDist = ph * totalLen;
+      // Short glowing tail behind each bead
+      for (let tStep = 1; tStep <= 5; tStep++) {
+        const tailDist = headDist - tStep * 18;
+        if (tailDist < 0) continue;
+        const ts = sampleAt(tailDist);
+        const alpha = (1 - tStep / 6) * 0.55;
+        ctx.beginPath();
+        ctx.arc(ts.x, ts.y, (10 - tStep * 1.2) / Math.max(0.5, this.zoom * 1.15), 0, Math.PI * 2);
+        ctx.fillStyle = `rgba(255, 196, 61, ${alpha})`;
+        ctx.fill();
+      }
+      const head = sampleAt(headDist);
+      const haloR = Math.max(13, 12 / this.zoom);
+      const coreR = Math.max(6, 5.5 / this.zoom);
+
+      ctx.beginPath();
+      ctx.arc(head.x, head.y, haloR, 0, Math.PI * 2);
+      ctx.fillStyle = 'rgba(255, 209, 102, 0.35)';
+      ctx.fill();
+
+      ctx.beginPath();
+      ctx.arc(head.x, head.y, coreR, 0, Math.PI * 2);
+      ctx.fillStyle = '#fff9df';
+      ctx.fill();
+      ctx.strokeStyle = '#ff9f1c';
+      ctx.lineWidth = 2 / this.zoom;
+      ctx.stroke();
+    }
+
+    // 5. Start & End flow markers
+    const startPt = points[0];
+    ctx.beginPath();
+    ctx.arc(startPt.x, startPt.y, 10, 0, Math.PI * 2);
+    ctx.fillStyle = 'rgba(125, 255, 179, 0.28)';
+    ctx.fill();
+    ctx.strokeStyle = '#7dffb3';
+    ctx.lineWidth = 2.4;
+    ctx.stroke();
+
+    // 6. Editable waypoint nodes when selected or using Eraser
+    if (selected || this.tool === 'eraser') {
+      const nodeR = Math.max(6.5, 6 / this.zoom);
+      points.forEach((pt, idx) => {
+        const isEraseHot = idx === hoveredEraseIdx;
+        ctx.beginPath();
+        ctx.arc(pt.x, pt.y, isEraseHot ? nodeR * 1.45 : nodeR, 0, Math.PI * 2);
+        ctx.fillStyle = isEraseHot
+          ? '#ff3b5c'
+          : idx === 0
+          ? '#7dffb3'
+          : idx === points.length - 1
+          ? '#ff9f1c'
+          : '#ffd166';
+        ctx.fill();
+        ctx.strokeStyle = isEraseHot ? '#ffffff' : '#04101e';
+        ctx.lineWidth = 2 / this.zoom;
+        ctx.stroke();
+      });
+    }
+
+    ctx.restore();
   }
 
   private drawMagRails(ctx: CanvasRenderingContext2D): void {
@@ -3429,6 +3860,29 @@ export class LevelEditor {
       });
     }
 
+    // 2b. Master Flow Path live sketching preview
+    if (this.tool === 'flow-path' && this.activeFlowControls.length > 0) {
+      const ptsWithCursor = this.mouseInCanvas
+        ? [...this.activeFlowControls, snapped]
+        : [...this.activeFlowControls];
+      if (ptsWithCursor.length >= 2) {
+        const previewPts = this.flowSmoothCurve
+          ? sampleCatmullRom(ptsWithCursor, 4)
+          : ptsWithCursor;
+        this.drawFlowRibbon(ctx, previewPts, false, false, -1, true);
+      }
+      const pinR = Math.max(6.5, 6 / this.zoom);
+      this.activeFlowControls.forEach((pt, idx) => {
+        ctx.beginPath();
+        ctx.arc(pt.x, pt.y, pinR, 0, Math.PI * 2);
+        ctx.fillStyle = idx === 0 ? '#7dffb3' : '#ffd166';
+        ctx.fill();
+        ctx.strokeStyle = '#04101e';
+        ctx.lineWidth = 2 / this.zoom;
+        ctx.stroke();
+      });
+    }
+
     // 3. Boost Ring drag-aim preview
     if (this.drag?.kind === 'place-ring') {
       this.drawSingleBoostRing(ctx, this.drag.origin, this.drag.angle, 44, false, false, true);
@@ -3548,11 +4002,17 @@ export class LevelEditor {
         break;
       case 'wall-safe':
       case 'wall-hazard':
-      case 'mag-rail': {
+      case 'mag-rail':
+      case 'flow-path': {
         ctx.save();
         ctx.beginPath();
         ctx.arc(snapped.x, snapped.y, 6 / this.zoom, 0, Math.PI * 2);
-        ctx.fillStyle = this.tool === 'wall-hazard' ? '#ff3b5c' : '#38e8ff';
+        ctx.fillStyle =
+          this.tool === 'wall-hazard'
+            ? '#ff3b5c'
+            : this.tool === 'flow-path'
+            ? '#ffd166'
+            : '#38e8ff';
         ctx.fill();
         ctx.restore();
         break;

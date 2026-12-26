@@ -557,6 +557,7 @@ const SLIDERS: TuneSliderSpec[] = [
   { key: 'minSpeed', label: 'Min Drift Speed', min: 200, max: 600, step: 10, unit: 'u/s' },
   { key: 'maxSpeed', label: 'Max Cruise Speed', min: 700, max: 1500, step: 20, unit: 'u/s' },
   { key: 'surgeSpeed', label: 'Apex Surge Cap', min: 1000, max: 2000, step: 20, unit: 'u/s' },
+  { key: 'maxAngularSpeed', label: 'Max Orbit Spin', min: 2.5, max: 9.0, step: 0.2, unit: 'rad/s' },
   { key: 'latchRange', label: 'Hub Latch Range', min: 200, max: 480, step: 10, unit: 'px' },
   { key: 'reelRate', label: 'Reel-In Pull Speed', min: 80, max: 380, step: 10, unit: 'px/s' },
   { key: 'reelAccel', label: 'Reel-In Acceleration', min: 160, max: 800, step: 20, unit: 'u/s²' },

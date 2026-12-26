@@ -40,6 +40,39 @@ function rotatePoint(p: Vec2, angle: number): Vec2 {
   };
 }
 
+function catmullRomPoints(controlPoints: Vec2[], subdivisionsPerSpan = 6): Vec2[] {
+  if (controlPoints.length < 2) return controlPoints.map((p) => ({ ...p }));
+  const out: Vec2[] = [];
+  const n = controlPoints.length;
+  for (let i = 0; i < n - 1; i++) {
+    const p0 = controlPoints[Math.max(0, i - 1)];
+    const p1 = controlPoints[i];
+    const p2 = controlPoints[i + 1];
+    const p3 = controlPoints[Math.min(n - 1, i + 2)];
+    for (let s = 0; s < subdivisionsPerSpan; s++) {
+      const t = s / subdivisionsPerSpan;
+      const t2 = t * t;
+      const t3 = t2 * t;
+      out.push({
+        x:
+          0.5 *
+          (2 * p1.x +
+            (-p0.x + p2.x) * t +
+            (2 * p0.x - 5 * p1.x + 4 * p2.x - p3.x) * t2 +
+            (-p0.x + 3 * p1.x - 3 * p2.x + p3.x) * t3),
+        y:
+          0.5 *
+          (2 * p1.y +
+            (-p0.y + p2.y) * t +
+            (2 * p0.y - 5 * p1.y + 4 * p2.y - p3.y) * t2 +
+            (-p0.y + 3 * p1.y - 3 * p2.y + p3.y) * t3),
+      });
+    }
+  }
+  out.push({ ...controlPoints[n - 1] });
+  return out;
+}
+
 function arcShardsAndGuides(
   idPrefix: string,
   cx: number,
@@ -241,6 +274,34 @@ function buildSlingshotPark(): ArenaDefinition {
   const arc3 = arcShardsAndGuides('p3', 880, -340, 210, -110, 120, 6, 8);
   const arc4 = arcShardsAndGuides('p4', 0, 490, 195, -20, 200, 6, 8);
 
+  const flowPath = catmullRomPoints(
+    [
+      { x: -1180, y: 300 },
+      { x: -1040, y: 50 },
+      { x: -1040, y: -420 },
+      { x: -720, y: -640 },
+      { x: -420, y: -720 },
+      { x: 0, y: -690 },
+      { x: 420, y: -720 },
+      { x: 960, y: -560 },
+      { x: 1380, y: -180 },
+      { x: 1220, y: 460 },
+      { x: 860, y: 690 },
+      { x: 420, y: 740 },
+      { x: 0, y: 685 },
+      { x: -240, y: 320 },
+      { x: 0, y: 0 },
+      { x: 260, y: 260 },
+      { x: -160, y: 660 },
+      { x: -420, y: 740 },
+      { x: -960, y: 680 },
+      { x: -1460, y: 420 },
+      { x: -1480, y: -180 },
+      { x: -1140, y: -740 },
+    ],
+    4
+  );
+
   return {
     id: 'slingshot-park',
     name: '1 · Slingshot Park',
@@ -292,6 +353,7 @@ function buildSlingshotPark(): ArenaDefinition {
       ...lineShards('mid', { x: -340, y: 0 }, { x: 340, y: 0 }, 4),
     ],
     guides: [...arc1.guides, ...arc2.guides, ...arc3.guides, ...arc4.guides],
+    flowPath,
   };
 }
 
@@ -368,12 +430,51 @@ function buildPinballGauntlet(): ArenaDefinition {
       width: 34,
       color: '#ff3cac',
     },
+    {
+      id: 'gmr_south_return',
+      points: cubicBezierPoints(
+        { x: -460, y: 740 },
+        { x: -1040, y: 760 },
+        { x: -1580, y: 690 },
+        { x: -1940, y: 310 },
+        10
+      ),
+      boostSpeed: 1120,
+      width: 34,
+      color: '#7dffb3',
+    },
   ];
 
   const a1 = arcShardsAndGuides('g1', -1260, -100, 210, -160, 40, 6, 8);
   const a2 = arcShardsAndGuides('g2', -380, 140, 195, 190, 20, 6, 8);
   const a3 = arcShardsAndGuides('g3', 1020, -140, 210, -165, 35, 6, 8);
   const a4 = arcShardsAndGuides('g4', 1760, 0, 205, -120, 120, 7, 9);
+
+  const flowPath = catmullRomPoints(
+    [
+      { x: -1960, y: 150 },
+      { x: -1560, y: 120 },
+      { x: -1420, y: -260 },
+      { x: -1120, y: -420 },
+      { x: -720, y: -280 },
+      { x: -540, y: 140 },
+      { x: -240, y: 280 },
+      { x: 200, y: -120 },
+      { x: 660, y: -60 },
+      { x: 960, y: -360 },
+      { x: 1480, y: -480 },
+      { x: 1920, y: -180 },
+      { x: 1960, y: 220 },
+      { x: 1560, y: 580 },
+      { x: 1020, y: 580 },
+      { x: 520, y: 320 },
+      { x: 80, y: 200 },
+      { x: -460, y: 740 },
+      { x: -1180, y: 720 },
+      { x: -1860, y: 340 },
+    ],
+    4
+  );
 
   return {
     id: 'pinball-gauntlet',
@@ -425,6 +526,7 @@ function buildPinballGauntlet(): ArenaDefinition {
       ...polylineShards('gr3', magRails[2].points, 4),
     ],
     guides: [...a1.guides, ...a2.guides, ...a3.guides, ...a4.guides],
+    flowPath,
   };
 }
 
@@ -570,6 +672,26 @@ function buildStarLoop(): ArenaDefinition {
   shards.push(...centerArc.shards);
   guides.push(...centerArc.guides);
 
+  // Master 5-petal golden flow path: central plaza -> each petal Mag-Rail -> hub orbit -> exit Boost Ring
+  const starFlowControls: Vec2[] = [{ x: 0, y: 245 }];
+  const localPetalLoop: Vec2[] = [
+    { x: 420, y: -55 },
+    { x: 790, y: -155 },
+    { x: 1180, y: -235 },
+    { x: 1355, y: 0 },
+    { x: 1160, y: 225 },
+    { x: 670, y: 90 },
+    { x: 260, y: 120 },
+  ];
+  for (let i = 0; i < petals; i++) {
+    const baseAngle = (i * Math.PI * 2) / petals - Math.PI / 2;
+    for (const lp of localPetalLoop) {
+      starFlowControls.push(rotatePoint(lp, baseAngle));
+    }
+  }
+  starFlowControls.push({ x: 0, y: 245 });
+  const flowPath = catmullRomPoints(starFlowControls, 3);
+
   return {
     id: 'star-loop',
     name: '3 · Star Loop',
@@ -587,6 +709,7 @@ function buildStarLoop(): ArenaDefinition {
     prisms,
     shards,
     guides,
+    flowPath,
   };
 }
 
