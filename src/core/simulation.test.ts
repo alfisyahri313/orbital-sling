@@ -267,4 +267,70 @@ describe('GameSimulation', () => {
     expect(sim.recordedGhost.length).toBeGreaterThanOrEqual(2);
     expect(sim.getGhostPose()).toBeNull();
   });
+
+  it('locks onto hub.orbitRadius and sweeps orbit shards automatically without reeling in', () => {
+    const orbitR = 165;
+    const hubPos = { x: 0, y: -260 };
+    const sim = new GameSimulation(
+      makeArena({
+        spawn: { x: 0, y: 0 },
+        spawnAngle: 0,
+        hubs: [
+          {
+            id: 'orbitHub',
+            pos: hubPos,
+            radius: 24,
+            latchRadius: 340,
+            orbitRadius: orbitR,
+            type: 'standard',
+          },
+        ],
+        shards: [
+          { id: 's_e', pos: { x: hubPos.x + orbitR, y: hubPos.y }, color: '#38e8ff', value: 25 },
+          { id: 's_n', pos: { x: hubPos.x, y: hubPos.y - orbitR }, color: '#ffd166', value: 25 },
+          { id: 's_w', pos: { x: hubPos.x - orbitR, y: hubPos.y }, color: '#7dffb3', value: 25 },
+          { id: 'far', pos: { x: 900, y: 900 }, color: '#ff3cac', value: 25 },
+        ],
+      })
+    );
+
+    // Launch and latch from distance 260px (well outside orbitR = 165)
+    sim.step(FIXED_DT, makeInput({ primaryHeld: true }));
+    sim.step(FIXED_DT, makeInput({ primaryHeld: false }));
+    sim.step(FIXED_DT, makeInput({ primaryHeld: true }));
+
+    expect(sim.drone.tether).not.toBeNull();
+    expect(sim.drone.tether!.targetRadius).toBe(orbitR);
+
+    // Hold ONLY primary (no Reel-In) and let the drone settle and orbit around
+    stepFrames(sim, 260, makeInput({ primaryHeld: true, secondaryHeld: false }));
+
+    expect(sim.drone.tether).not.toBeNull();
+    expect(sim.drone.tether!.radius).toBeCloseTo(orbitR, 0);
+    expect(sim.shards.filter((s) => s.id !== 'far' && s.collected)).toHaveLength(3);
+  });
+
+  it('auto-detects consistent orbit radius from surrounding shards when hub.orbitRadius is omitted', () => {
+    const hubPos = { x: 0, y: -250 };
+    const sim = new GameSimulation(
+      makeArena({
+        spawn: { x: 0, y: 0 },
+        spawnAngle: 0,
+        hubs: [{ id: 'autoHub', pos: hubPos, radius: 24, latchRadius: 340, type: 'elastic' }],
+        shards: [
+          { id: 'a0', pos: { x: hubPos.x + 150, y: hubPos.y }, color: '#38e8ff', value: 25 },
+          { id: 'a1', pos: { x: hubPos.x, y: hubPos.y - 150 }, color: '#ffd166', value: 25 },
+          { id: 'a2', pos: { x: hubPos.x - 150, y: hubPos.y }, color: '#7dffb3', value: 25 },
+          { id: 'far', pos: { x: 900, y: 900 }, color: '#ff3cac', value: 25 },
+        ],
+      })
+    );
+
+    sim.step(FIXED_DT, makeInput({ primaryHeld: true }));
+    sim.step(FIXED_DT, makeInput({ primaryHeld: false }));
+    sim.step(FIXED_DT, makeInput({ primaryHeld: true }));
+
+    expect(sim.drone.tether).not.toBeNull();
+    expect(sim.drone.tether!.targetRadius).toBeCloseTo(150, 1);
+  });
 });

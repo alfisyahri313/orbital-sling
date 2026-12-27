@@ -49,6 +49,7 @@ export function deepCopyArena(arena: ArenaDefinition): ArenaDefinition {
       pos: cloneVec(h.pos),
       radius: h.radius,
       latchRadius: h.latchRadius,
+      ...(h.orbitRadius !== undefined ? { orbitRadius: h.orbitRadius } : {}),
       type: h.type,
     })),
     walls: arena.walls.map((w) => ({

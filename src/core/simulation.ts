@@ -430,12 +430,36 @@ export class GameSimulation {
     this.nearestHubId = bestId;
   }
 
+  private computeHubOrbitRadius(hub: Hub, fallbackRadius: number): number {
+    if (hub.orbitRadius !== undefined && Number.isFinite(hub.orbitRadius)) {
+      return clamp(hub.orbitRadius, this.tuning.minOrbitRadius, hub.latchRadius * 0.88);
+    }
+
+    const minR = this.tuning.minOrbitRadius;
+    const maxR = hub.latchRadius * 0.9;
+    let sum = 0;
+    let count = 0;
+    for (const s of this.shards) {
+      if (s.collected) continue;
+      const d = dist(hub.pos, s.pos);
+      if (d >= minR && d <= maxR) {
+        sum += d;
+        count++;
+      }
+    }
+    if (count >= 2) {
+      return clamp(sum / count, minR, hub.latchRadius * 0.88);
+    }
+    return clamp(fallbackRadius, minR, hub.latchRadius * 0.82);
+  }
+
   private attachToHub(hubId: string): void {
     const hub = this.hubs.find((h) => h.id === hubId);
     if (!hub) return;
 
     const toDrone = sub(this.drone.pos, hub.pos);
     const currentRadius = Math.max(len(toDrone), this.tuning.minOrbitRadius);
+    const targetRadius = this.computeHubOrbitRadius(hub, currentRadius);
     const angle = Math.atan2(toDrone.y, toDrone.x);
 
     // Determine smooth orbit direction from cross product of radius and velocity
@@ -454,6 +478,7 @@ export class GameSimulation {
       hubId: hub.id,
       angle,
       radius: currentRadius,
+      targetRadius,
       angularDir,
       orbitAccumRad: 0,
       apexReady: false,
@@ -480,18 +505,18 @@ export class GameSimulation {
     tether.reeling = secondaryHeld;
 
     if (hub.type === 'elastic') {
-      // Elastic hub: pulls drone inward like a rubber slingshot while storing kinetic energy
+      // Elastic hub: stores kinetic energy while keeping the consistent item orbit radius unless reeling in
       tether.elasticStretch = clamp(tether.elasticStretch + dt * 1.6, 0, 1);
-      const targetR = this.tuning.minOrbitRadius + 24;
-      tether.radius = lerp(tether.radius, targetR, dt * 3.8);
       storedSpeed = Math.min(this.tuning.surgeSpeed * 0.96, storedSpeed + 310 * dt);
-    } else {
-      // Gentle pull inward if latched at extreme outer edge
-      const softOuter = hub.latchRadius * 0.85;
-      if (tether.radius > softOuter) {
-        tether.radius = Math.max(softOuter, tether.radius - 130 * dt);
+      if (secondaryHeld) {
+        const prevR = tether.radius;
+        tether.radius = Math.max(this.tuning.minOrbitRadius, tether.radius - this.tuning.reelRate * dt);
+        const shrunk = prevR - tether.radius;
+        storedSpeed = Math.min(this.tuning.surgeSpeed * 0.96, storedSpeed + shrunk * 1.8);
+      } else {
+        tether.radius = lerp(tether.radius, tether.targetRadius, 1 - Math.exp(-9.0 * dt));
       }
-
+    } else {
       // Secondary input = REEL-IN (builds stored kinetic slingshot speed without dizzying spin)
       if (secondaryHeld) {
         const prevR = tether.radius;
@@ -503,6 +528,8 @@ export class GameSimulation {
           this.spawnBurst(this.drone.pos, 1, '#ffd166', 90);
         }
       } else {
+        // Lock cleanly onto the hub's consistent item orbit radius so orbiting grabs shards immediately
+        tether.radius = lerp(tether.radius, tether.targetRadius, 1 - Math.exp(-9.5 * dt));
         // Gentle orbital momentum sustenance
         const targetCruise = Math.max(storedSpeed, this.tuning.minSpeed * 1.35);
         storedSpeed = lerp(storedSpeed, Math.min(targetCruise, this.tuning.maxSpeed), dt * 1.2);

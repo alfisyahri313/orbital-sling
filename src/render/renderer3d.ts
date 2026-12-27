@@ -1759,6 +1759,21 @@ export class GameRenderer3D {
       latchRing.visible = false;
       group.add(latchRing);
 
+      // Subtle sweet-spot orbit track ring when hub defines a consistent orbitRadius
+      if (hub.orbitRadius !== undefined && Number.isFinite(hub.orbitRadius)) {
+        const orbitTrackGeo = new THREE.RingGeometry(hub.orbitRadius - 2, hub.orbitRadius + 2, 56);
+        const orbitTrackMat = new THREE.MeshBasicMaterial({
+          color: hexColor,
+          transparent: true,
+          opacity: isClay ? 0.24 : 0.2,
+          side: THREE.DoubleSide,
+          depthWrite: false,
+        });
+        const orbitTrack = new THREE.Mesh(orbitTrackGeo, orbitTrackMat);
+        orbitTrack.position.z = 1.5;
+        group.add(orbitTrack);
+      }
+
       const visual: HubVisual = {
         id: hub.id,
         hub,

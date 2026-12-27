@@ -11,7 +11,7 @@
       <canvas id="game-canvas-3d"></canvas>
       <canvas id="game-canvas"></canvas>
 
-      <!-- Minimalist Cyber-Vector HUD -->
+      <!-- Minimalist 2.5D Gameplay HUD -->
       <header class="hud-top">
         <div class="hud-block hud-score">
           <span class="hud-label">SCORE</span>
@@ -39,28 +39,47 @@
         </div>
       </header>
 
-      <!-- Room Switcher & Quick Controls -->
+      <!-- Streamlined Player Toolbar (Strict 2.5D) -->
       <div class="hud-toolbar">
-        <div id="room-tabs" class="room-tabs" role="tablist" aria-label="Arenas">
-          <button class="tab-btn active" data-room="0">1 · Clay Orbit</button>
-          <button class="tab-btn" data-room="1">2 · Mag-Rail Express</button>
-          <button class="tab-btn" data-room="2">3 · Vortex Core</button>
-        </div>
+        <div id="hud-arena-name" class="arena-pill">1 · Solar Cradle</div>
         <div class="tool-actions">
-          <button id="btn-theme" class="icon-btn theme-btn" title="Switch Visual Theme (C)">🎨 Clay</button>
-          <button id="btn-editor" class="icon-btn editor-btn" title="Open Map Level Designer (E)">✎ Map Editor</button>
-          <button id="btn-view" class="icon-btn active-toggle" title="Toggle 2.5D / 2D View (V)">◈ 2.5D</button>
-          <button id="btn-ghost" class="icon-btn active-toggle" title="Toggle Personal-Best Ghost (G)">👻 Ghost</button>
-          <button id="btn-hints" class="icon-btn active-toggle" title="Toggle Contextual Hints (H)">? Hints</button>
+          <button id="btn-menu" class="icon-btn" title="Main Menu">☰ Menu</button>
+          <button id="btn-levels" class="icon-btn" title="Level Select (L)">◎ Levels</button>
+          <button id="btn-guide" class="icon-btn" title="Game Guide (I)">📖 Guide</button>
+          <button id="btn-settings" class="icon-btn" title="Settings (Esc)">⚙ Settings</button>
           <button id="btn-reset" class="icon-btn" title="Restart Arena (R)">↻ Reset</button>
-          <button id="btn-tuning" class="icon-btn" title="Live Physics Tuning (T)">⚙ Tune</button>
-          <button id="btn-bgm" class="icon-btn active-toggle" title="Toggle Synthwave BGM (B)">♪ BGM</button>
-          <button id="btn-mute" class="icon-btn" title="Mute All Audio (M)">🔊 Audio</button>
         </div>
       </div>
 
-      <!-- Non-Blocking Ready / Title Key Art Card -->
-      <section id="ready-card" class="ready-card" aria-live="polite">
+      <!-- Full-Screen Title / Start Screen Over Live 2.5D Scene -->
+      <section id="title-screen" class="title-screen" aria-label="Main Menu">
+        <div class="title-backdrop-scrim"></div>
+        <div class="title-card">
+          <div class="title-art-wrap">
+            <img id="title-art" class="title-art" src="./assets/ui/clay-keyart.png" alt="Orbital Sling key art" />
+            <div class="title-art-vignette"></div>
+          </div>
+          <div class="title-body">
+            <div class="title-kicker">2.5D ORBITAL SLINGSHOT ARCADE</div>
+            <h1 class="title-logo">ORBITAL SLING</h1>
+            <p class="title-tagline">
+              Latch onto orbital hubs, ride high-speed Mag-Rails, slice prisms with your tether beam, and master every flow path.
+            </p>
+            <div id="title-campaign-stars" class="title-campaign-stars">0 / 9 ★</div>
+            <div class="title-actions">
+              <button id="btn-start-game" class="primary-btn title-primary-btn" type="button">▶ START GAME</button>
+              <div class="title-secondary-row">
+                <button id="btn-open-levels" class="secondary-btn" type="button">◎ LEVEL SELECT</button>
+                <button id="btn-open-guide" class="secondary-btn" type="button">📖 GAME GUIDE</button>
+                <button id="btn-open-settings" class="secondary-btn" type="button">⚙ SETTINGS</button>
+              </div>
+            </div>
+          </div>
+        </div>
+      </section>
+
+      <!-- Non-Blocking Ready Card (Inside Active Arena) -->
+      <section id="ready-card" class="ready-card hidden" aria-live="polite">
         <img
           id="ready-card-art"
           class="ready-card-art"
@@ -71,14 +90,230 @@
         <div class="ready-card-scrim"></div>
         <div class="ready-card-content">
           <div class="ready-kicker">ORBITAL SLING</div>
-          <h1 id="ready-arena-title" class="ready-title">1 · CLAY ORBIT</h1>
+          <h1 id="ready-arena-title" class="ready-title">1 · SOLAR CRADLE</h1>
           <p id="ready-arena-subtitle" class="ready-subtitle">
-            Grand Figure-8 clay roller-coaster — ride rails, slice prisms, and whip the loops
+            Figure-8 clay circuit — ride the rails, lock onto hubs, and slice the central capacitor prisms
           </p>
           <div id="ready-best" class="ready-best hidden"></div>
           <div class="ready-cta">AIM WITH MOUSE — CLICK OR PRESS SPACE TO LAUNCH</div>
         </div>
       </section>
+
+      <!-- Level Select Modal -->
+      <div id="level-select-modal" class="modal-backdrop hidden" role="dialog" aria-modal="true" aria-labelledby="level-select-heading">
+        <div class="modal-card modal-wide">
+          <div class="modal-header">
+            <div>
+              <div class="modal-kicker">CAMPAIGN</div>
+              <h2 id="level-select-heading" class="modal-title">LEVEL SELECT</h2>
+            </div>
+            <div id="level-select-summary" class="modal-summary">0 / 9 ★</div>
+            <button id="btn-close-levels" class="close-btn" type="button" aria-label="Close Level Select">✕</button>
+          </div>
+          <div id="level-grid" class="level-grid"></div>
+        </div>
+      </div>
+
+      <!-- In-Game Field Guide / Component Explanation Modal -->
+      <div id="guide-modal" class="modal-backdrop hidden" role="dialog" aria-modal="true" aria-labelledby="guide-heading">
+        <div class="modal-card modal-wide modal-scroll">
+          <div class="modal-header">
+            <div>
+              <div class="modal-kicker">FIELD GUIDE</div>
+              <h2 id="guide-heading" class="modal-title">GAME COMPONENTS &amp; MECHANICS</h2>
+            </div>
+            <button id="btn-close-guide" class="close-btn" type="button" aria-label="Close Game Guide">✕</button>
+          </div>
+
+          <div class="guide-sections">
+            <section class="guide-section">
+              <h3 class="guide-section-title">1 · Controls &amp; Flight Moves</h3>
+              <div class="guide-grid">
+                <article class="guide-card">
+                  <div class="guide-badge cyan">LMB / Space</div>
+                  <h4>Aim, Launch &amp; Tether</h4>
+                  <p>Aim your sightline and click/press Space to launch. Hold near any hub to lock onto its consistent item-grabbing orbit radius. Tap while riding a Mag-Rail to Tether-Snap onto a nearby hub.</p>
+                </article>
+                <article class="guide-card">
+                  <div class="guide-badge gold">RMB / Shift</div>
+                  <h4>Reel-In &amp; Apex Surge</h4>
+                  <p>While tethered, hold to tighten your orbit and store slingshot energy. Release after the golden Apex ring lights up for a blazing speed surge.</p>
+                </article>
+                <article class="guide-card">
+                  <div class="guide-badge emerald">RMB / Shift</div>
+                  <h4>Kinetic Pulse Vacuum</h4>
+                  <p>While free-flying (not tethered or on a rail), tap to emit a cyan shockwave that stabilizes drift speed and vacuums nearby shards straight to your hull.</p>
+                </article>
+                <article class="guide-card">
+                  <div class="guide-badge magenta">Overclock</div>
+                  <h4>Mag-Rail Overclock</h4>
+                  <p>Hold RMB / Shift while grinding a Mag-Rail to supercharge speed, pull nearby shards in, and trigger an Overclock Launch off the rail exit.</p>
+                </article>
+              </div>
+            </section>
+
+            <section class="guide-section">
+              <h3 class="guide-section-title">2 · Orbit Hubs</h3>
+              <div class="guide-grid">
+                <article class="guide-card">
+                  <div class="guide-badge cyan">◎</div>
+                  <h4>Standard Hub</h4>
+                  <p>Locks your drone cleanly onto the hub's glowing sweet-spot orbit ring so you immediately sweep every shard along its arc. Release tangentially toward the next station.</p>
+                </article>
+                <article class="guide-card">
+                  <div class="guide-badge gold">⚡</div>
+                  <h4>Capacitor Hub</h4>
+                  <p>Charges as you orbit around it. Complete a full rotation to unleash a massive EMP overcharge that awards +150 score, restores +15 shield, vacuums shards, and grants a Surge boost.</p>
+                </article>
+                <article class="guide-card">
+                  <div class="guide-badge magenta">✦</div>
+                  <h4>Elastic Hub</h4>
+                  <p>A spring-loaded slingshot core that steadily builds stored kinetic energy while keeping your drone on the item orbit track. Hold Reel-In to pull tighter for maximum snap velocity.</p>
+                </article>
+              </div>
+            </section>
+
+            <section class="guide-section">
+              <h3 class="guide-section-title">3 · Track Elements &amp; Hazards</h3>
+              <div class="guide-grid">
+                <article class="guide-card">
+                  <div class="guide-badge cyan">〰</div>
+                  <h4>Mag-Rail</h4>
+                  <p>Smooth Catmull-Rom spline tracks that accelerate you automatically along the ideal racing line. Hold RMB / Shift to overclock or tap LMB / Space to Tether-Snap off into a nearby hub.</p>
+                </article>
+                <article class="guide-card">
+                  <div class="guide-badge gold">⇶</div>
+                  <h4>Hyper Boost Ring</h4>
+                  <p>Directional launch gates that snap your heading toward the next station, add +100 score, extend your combo timer, and trigger an instant Surge boost.</p>
+                </article>
+                <article class="guide-card">
+                  <div class="guide-badge magenta">◆</div>
+                  <h4>Prism Target</h4>
+                  <p>Destructible crystal targets placed inside hub orbits. Sweep your <strong>tether beam</strong> through a Prism for a <strong>Tether Slice (+200 &amp; +10 shield)</strong>, or smash it at Surge speed.</p>
+                </article>
+                <article class="guide-card">
+                  <div class="guide-badge magenta">◉</div>
+                  <h4>Pinball Bumper</h4>
+                  <p>High-energy bounce pads that kick your speed upward, award +50 score, and ricochet you back into the center of the arena.</p>
+                </article>
+                <article class="guide-card">
+                  <div class="guide-badge cyan">╱</div>
+                  <h4>Safe Wall</h4>
+                  <p>Bouncy perimeter walls that preserve momentum with a slight speed boost and reflect your sightline accurately — zero shield damage.</p>
+                </article>
+                <article class="guide-card">
+                  <div class="guide-badge danger">▲</div>
+                  <h4>Hazard Spike Wall</h4>
+                  <p>Red spiked edges that deal <strong>-50 Shield</strong>, break your combo, and grant brief invulnerability frames. Placed well clear of the golden flow path.</p>
+                </article>
+              </div>
+            </section>
+
+            <section class="guide-section">
+              <h3 class="guide-section-title">4 · Navigation &amp; Mastery</h3>
+              <div class="guide-grid">
+                <article class="guide-card">
+                  <div class="guide-badge emerald">✦</div>
+                  <h4>Crystal Shards</h4>
+                  <p>Collect every shard to clear the arena. Chain pickups quickly to climb the Line Combo multiplier. The final 3 shards activate a wide magnet and directional pointers.</p>
+                </article>
+                <article class="guide-card">
+                  <div class="guide-badge gold">⤳</div>
+                  <h4>Master Flow Path</h4>
+                  <p>Animated golden trajectory beads woven through every arena showing the intended rhythm from spawn through hubs, Mag-Rails, and Boost Rings.</p>
+                </article>
+                <article class="guide-card">
+                  <div class="guide-badge emerald">⌖</div>
+                  <h4>Recovery Beacon</h4>
+                  <p>If you drift off-track without progress for a moment, a pulsing beacon highlights the nearest rail, hub, or shard to help you jump right back into the flow.</p>
+                </article>
+                <article class="guide-card">
+                  <div class="guide-badge gold">★★★</div>
+                  <h4>Stars, Grades &amp; Ghost</h4>
+                  <p><strong>1★</strong> Clear · <strong>2★</strong> Beat Par <em>or</em> No Damage · <strong>3★</strong> Beat Par <em>and</em> No Damage. Reach <strong>Combo 6+</strong> with 3★ for <strong>S Grade</strong>. Your fastest run becomes a glowing <strong>Ghost</strong> you can race against!</p>
+                </article>
+              </div>
+            </section>
+          </div>
+
+          <div class="modal-footer">
+            <button id="btn-guide-done" class="primary-btn" type="button">Got It — Back to Game</button>
+          </div>
+        </div>
+      </div>
+
+      <!-- Settings Modal (Includes Hidden Developer Tools Section) -->
+      <div id="settings-modal" class="modal-backdrop hidden" role="dialog" aria-modal="true" aria-labelledby="settings-heading">
+        <div class="modal-card">
+          <div class="modal-header">
+            <div>
+              <div class="modal-kicker">PREFERENCES</div>
+              <h2 id="settings-heading" class="modal-title">SETTINGS</h2>
+            </div>
+            <button id="btn-close-settings" class="close-btn" type="button" aria-label="Close Settings">✕</button>
+          </div>
+
+          <div class="settings-list">
+            <div class="setting-row">
+              <div>
+                <div class="setting-name">Visual Theme</div>
+                <div class="setting-desc">Switch between sculpted Clay Cosmos and Neon Cyber 2.5D</div>
+              </div>
+              <button id="btn-setting-theme" class="secondary-btn" type="button">Clay Cosmos</button>
+            </div>
+
+            <div class="setting-row">
+              <div>
+                <div class="setting-name">Personal-Best Ghost</div>
+                <div class="setting-desc">Race against a translucent replay of your fastest clear</div>
+              </div>
+              <button id="btn-setting-ghost" class="secondary-btn toggle-btn active" type="button">On</button>
+            </div>
+
+            <div class="setting-row">
+              <div>
+                <div class="setting-name">Contextual Gameplay Hints</div>
+                <div class="setting-desc">Show live tips for launching, orbiting, overclocking &amp; recovery</div>
+              </div>
+              <button id="btn-setting-hints" class="secondary-btn toggle-btn active" type="button">On</button>
+            </div>
+
+            <div class="setting-row">
+              <div>
+                <div class="setting-name">Reactive Synthwave BGM</div>
+                <div class="setting-desc">Adaptive background music driven by speed and combo</div>
+              </div>
+              <button id="btn-setting-bgm" class="secondary-btn toggle-btn active" type="button">On</button>
+            </div>
+
+            <div class="setting-row">
+              <div>
+                <div class="setting-name">Master Audio</div>
+                <div class="setting-desc">Toggle all sound effects and music</div>
+              </div>
+              <button id="btn-setting-mute" class="secondary-btn toggle-btn active" type="button">On</button>
+            </div>
+          </div>
+
+          <div id="dev-tools-section" class="dev-section hidden">
+            <div class="dev-section-header">
+              <span class="dev-badge">DEV MODE</span>
+              <span>Internal Authoring Tools</span>
+            </div>
+            <div class="dev-actions">
+              <button id="btn-dev-editor" class="secondary-btn" type="button">✎ Open Map Editor</button>
+              <button id="btn-dev-tuning" class="secondary-btn" type="button">⚙ Live Physics Tuning</button>
+            </div>
+          </div>
+
+          <div class="modal-footer settings-footer">
+            <button id="settings-version" class="version-btn" type="button" title="Build info">
+              ORBITAL SLING · 2.5D Edition · v0.2.0
+            </button>
+            <button id="btn-settings-done" class="primary-btn" type="button">Done</button>
+          </div>
+        </div>
+      </div>
 
       <!-- Bottom Objective & Controls Strip -->
       <footer class="hud-bottom">
@@ -88,13 +323,9 @@
         <div class="controls-hint">
           <span><kbd>LMB</kbd> / <kbd>Space</kbd> Tether &amp; Rail-Snap</span>
           <span><kbd>RMB</kbd> / <kbd>Shift</kbd> Reel-In / Pulse / Overclock</span>
-          <span><kbd>C</kbd> Theme</span>
-          <span><kbd>E</kbd> Map Editor</span>
-          <span><kbd>V</kbd> 2.5D/2D</span>
-          <span><kbd>G</kbd> Ghost</span>
-          <span><kbd>H</kbd> Hints</span>
-          <span><kbd>B</kbd> BGM</span>
-          <span><kbd>M</kbd> Mute</span>
+          <span><kbd>I</kbd> Guide</span>
+          <span><kbd>L</kbd> Levels</span>
+          <span><kbd>Esc</kbd> Settings</span>
           <span><kbd>R</kbd> Reset</span>
         </div>
       </footer>
@@ -109,10 +340,10 @@
         ⚡ REEL / PULSE
       </button>
 
-      <!-- Live Physics Tuning Panel -->
+      <!-- Developer Live Physics Tuning Panel -->
       <aside id="tuning-panel" class="tuning-panel hidden" aria-label="Physics Tuning">
         <div class="tuning-header">
-          <h3>PHYSICS TUNING (TOY LAB)</h3>
+          <h3>PHYSICS TUNING (DEV LAB)</h3>
           <button id="btn-tuning-close" class="close-btn">✕</button>
         </div>
         <div id="tuning-controls" class="tuning-body"></div>
@@ -121,13 +352,14 @@
         </div>
       </aside>
 
-      <!-- Stage Clear / Intro Toast -->
+      <!-- Stage Clear Banner -->
       <div id="stage-banner" class="stage-banner hidden">
         <div id="banner-title" class="banner-title">ARENA CLEARED</div>
         <div id="banner-stars" class="banner-stars"></div>
         <div id="banner-stats" class="banner-stats"></div>
         <div class="banner-actions">
           <button id="btn-banner-retry" class="primary-btn">Replay (R)</button>
+          <button id="btn-banner-levels" class="secondary-btn">Level Select</button>
           <button id="btn-banner-next" class="secondary-btn">Next Arena →</button>
         </div>
       </div>

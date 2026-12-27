@@ -41,6 +41,7 @@ export interface Hub {
   pos: Vec2;
   radius: number;
   latchRadius: number;
+  orbitRadius?: number;
   type: HubType;
   charge: number; // 0..1 for capacitor hubs
   pulseAnim: number;
@@ -141,6 +142,7 @@ export interface TetherState {
   hubId: string;
   angle: number;
   radius: number;
+  targetRadius: number;
   angularDir: 1 | -1;
   orbitAccumRad: number;
   apexReady: boolean;
