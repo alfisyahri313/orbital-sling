@@ -15,7 +15,7 @@ export type SpriteKey =
   | 'prism-target'
   | 'boost-ring';
 
-export type BackdropKey = 'arena-nebula-1' | 'arena-nebula-2' | 'clay-diorama-1';
+export type BackdropKey = 'clay-diorama-1';
 
 export type AssetKey = SpriteKey | BackdropKey;
 
@@ -38,8 +38,6 @@ const SPRITE_URLS: Record<SpriteKey, string> = {
 };
 
 const BACKDROP_URLS: Record<BackdropKey, string> = {
-  'arena-nebula-1': './assets/backgrounds/arena-nebula-1.png',
-  'arena-nebula-2': './assets/backgrounds/arena-nebula-2.png',
   'clay-diorama-1': './assets/backgrounds/clay-diorama-1.png',
 };
 

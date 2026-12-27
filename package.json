@@ -2,7 +2,7 @@
   "name": "orbital-sling",
   "version": "0.1.0",
   "private": true,
-  "description": "ORBITAL SLING — 2.5D Clay Cosmos & Neon Cyber orbital slingshot arcade game with Map Editor, Ghost Replays & Progression",
+  "description": "ORBITAL SLING — 2.5D Clay Cosmos orbital slingshot arcade game with Map Editor, Ghost Replays & Progression",
   "type": "module",
   "scripts": {
     "dev": "vite",

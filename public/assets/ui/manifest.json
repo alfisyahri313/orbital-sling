@@ -1,13 +1,7 @@
 {
-  "version": "1.2.0",
-  "style": "Adaptable Multi-Theme (Clay Cosmos + Crisp Neon Cyber-Vector)",
+  "version": "2.0.0",
+  "style": "Sculpted 2.5D Clay Cosmos",
   "palette": {
-    "obsidian": "#050711",
-    "cyan": "#38e8ff",
-    "violet": "#7b2fff",
-    "gold": "#ffd166",
-    "magenta": "#ff3cac",
-    "crimson": "#ff3b5c",
     "claySpace": "#0d1026",
     "clayPlum": "#473161",
     "clayTerracotta": "#c96a46",
@@ -17,30 +11,10 @@
   },
   "backgrounds": [
     {
-      "id": "arena-nebula-1",
-      "path": "/assets/backgrounds/arena-nebula-1.png",
-      "themeId": "neon-cyber",
-      "arenas": [0],
-      "width": 1920,
-      "height": 1080,
-      "aspectRatio": "16:9",
-      "description": "Deep obsidian cosmic cyber-grid and subtle indigo/cyan perimeter nebula for Arena 1 with dark center for gameplay readability."
-    },
-    {
-      "id": "arena-nebula-2",
-      "path": "/assets/backgrounds/arena-nebula-2.png",
-      "themeId": "neon-cyber",
-      "arenas": [1, 2],
-      "width": 1920,
-      "height": 1080,
-      "aspectRatio": "16:9",
-      "description": "Deep obsidian and crimson-violet cyber-space nebula backdrop for Arenas 2 and 3 with low mid-frame brightness."
-    },
-    {
       "id": "clay-diorama-1",
       "path": "/assets/backgrounds/clay-diorama-1.png",
       "themeId": "clay-world",
-      "arenas": [0, 1],
+      "arenas": [0, 1, 2],
       "width": 1920,
       "height": 1080,
       "aspectRatio": "16:9",
@@ -48,15 +22,6 @@
     }
   ],
   "ui": [
-    {
-      "id": "title-keyart",
-      "path": "/assets/ui/title-keyart.png",
-      "themeId": "neon-cyber",
-      "width": 1920,
-      "height": 1080,
-      "aspectRatio": "16:9",
-      "description": "Dramatic Neon Cyber-Vector key art of a high-speed orbital drone tethered by a cyan/gold beam whipping around a cosmic anchor hub amid glowing crystals and pinball rings."
-    },
     {
       "id": "clay-keyart",
       "path": "/assets/ui/clay-keyart.png",
@@ -72,7 +37,7 @@
       "width": 64,
       "height": 64,
       "format": "svg",
-      "description": "Crisp 64x64 neon vector icon of an orbital drone tethered to an anchor ring."
+      "description": "Crisp 64x64 icon of an orbital drone tethered to an anchor ring."
     }
   ]
 }

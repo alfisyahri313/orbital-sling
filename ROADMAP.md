@@ -7,7 +7,7 @@
 - Procedural Web Audio SFX (`src/audio/synth.ts`) and initial GitHub Pages pipeline
 
 ## Phase 2 — 2.5D Polish, Player Shell, Procedural Arenas & Test Suite (Completed)
-- **Strict 2.5D Presentation:** Three.js WebGL renderer with **Clay Cosmos** & **Neon Cyber** themes, subtle hub sweet-spot orbit rings, reactive synthwave BGM, and mobile portrait touch layout
+- **Strict 2.5D Clay Cosmos Presentation:** Three.js WebGL renderer with sculpted **Clay Cosmos** theme, chunky 3D beveled Clay Star collectibles, subtle hub sweet-spot orbit rings, reactive synthwave BGM, and mobile portrait touch layout
 - **Player Shell & UX:** Full Title/Start Screen (`START GAME`), Level Select modal, comprehensive in-game **Field Guide** explaining every component & mechanic, and clean **Settings** modal
 - **Hidden Developer Mode:** Map Editor (`E`) and Live Physics Tuning (`T`) gated behind `?dev=1`, `Ctrl+Shift+D`, or 5× clicking the version label in Settings
 - **Consistent Orbit Radius:** Hubs lock tethered drones onto a consistent sweet-spot `orbitRadius` matching item arcs (explicit or auto-detected from nearby shards)

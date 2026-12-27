@@ -144,6 +144,38 @@ export function createClayChevronGeometry(
 }
 
 /**
+ * Builds a chunky beveled 5-pointed sculpted clay star geometry facing the camera (+Z).
+ */
+export function createClayStarGeometry(
+  outerRadius = 17,
+  innerRadius = 8,
+  depth = 5.5
+): THREE.BufferGeometry {
+  const shape = new THREE.Shape();
+  const points = 5;
+  for (let i = 0; i < points * 2; i++) {
+    const r = i % 2 === 0 ? outerRadius : innerRadius;
+    const angle = (i * Math.PI) / points + Math.PI / 2;
+    const x = Math.cos(angle) * r;
+    const y = Math.sin(angle) * r;
+    if (i === 0) shape.moveTo(x, y);
+    else shape.lineTo(x, y);
+  }
+  shape.closePath();
+
+  const geo = new THREE.ExtrudeGeometry(shape, {
+    depth,
+    bevelEnabled: true,
+    bevelThickness: 2.8,
+    bevelSize: 2.2,
+    bevelSegments: 3,
+  });
+  geo.translate(0, 0, -depth * 0.5);
+  geo.computeVertexNormals();
+  return geo;
+}
+
+/**
  * Deterministically displaces mesh vertices to give clay asteroids and bodies
  * an organic hand-sculpted silhouette.
  */

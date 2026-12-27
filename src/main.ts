@@ -16,11 +16,10 @@ import { TOY_ARENAS } from './levels/arenas';
 import { AssetLoader } from './render/assetLoader';
 import { GameRenderer } from './render/renderer';
 import { GameRenderer3D } from './render/renderer3d';
-import { DEFAULT_THEME_ID, getNextThemeId, getTheme, isValidThemeId, THEME_LIST } from './themes/themes';
+import { DEFAULT_THEME_ID, getTheme, THEME_LIST } from './themes/themes';
 
 const HINTS_STORAGE_KEY = 'orbital-sling-hints-v1';
 const DEV_MODE_STORAGE_KEY = 'orbital-sling-dev-v1';
-const THEME_STORAGE_KEY = 'orbital-sling-theme-v1';
 
 type ModalKind = 'levels' | 'guide' | 'settings' | null;
 
@@ -77,7 +76,6 @@ const btnGuideDone = document.getElementById('btn-guide-done') as HTMLButtonElem
 const settingsModal = document.getElementById('settings-modal')!;
 const btnCloseSettings = document.getElementById('btn-close-settings') as HTMLButtonElement;
 const btnSettingsDone = document.getElementById('btn-settings-done') as HTMLButtonElement;
-const btnSettingTheme = document.getElementById('btn-setting-theme') as HTMLButtonElement;
 const btnSettingGhost = document.getElementById('btn-setting-ghost') as HTMLButtonElement;
 const btnSettingHints = document.getElementById('btn-setting-hints') as HTMLButtonElement;
 const btnSettingBgm = document.getElementById('btn-setting-bgm') as HTMLButtonElement;
@@ -131,18 +129,8 @@ function loadDevModePref(): boolean {
   }
 }
 
-function loadThemePref(): ThemeId {
-  try {
-    const saved = window.localStorage.getItem(THEME_STORAGE_KEY);
-    return isValidThemeId(saved) ? saved : DEFAULT_THEME_ID;
-  } catch {
-    return DEFAULT_THEME_ID;
-  }
-}
-
 let hintsEnabled = loadHintsPref();
 let devMode = loadDevModePref();
-let preferredThemeId: ThemeId = loadThemePref();
 let versionTapCount = 0;
 let versionTapTimer: number | null = null;
 
@@ -357,7 +345,7 @@ function updateReadyCardCopy(): void {
 }
 
 function getActiveThemeId(): ThemeId {
-  return preferredThemeId;
+  return DEFAULT_THEME_ID;
 }
 
 function syncThemeUI(): void {
@@ -365,7 +353,6 @@ function syncThemeUI(): void {
   for (const spec of THEME_LIST) {
     document.body.classList.toggle(spec.hudClass, spec.id === theme.id);
   }
-  btnSettingTheme.textContent = theme.name;
   if (readyCardArt && readyCardArt.getAttribute('src') !== theme.keyArtPath) {
     readyCardArt.src = theme.keyArtPath;
   }
@@ -374,22 +361,6 @@ function syncThemeUI(): void {
   }
   renderer3d?.setThemeOverride(null);
   renderer2d.setThemeOverride(null);
-}
-
-function toggleTheme(): void {
-  ensureAudioStarted();
-  preferredThemeId = getNextThemeId(getActiveThemeId());
-  try {
-    window.localStorage.setItem(THEME_STORAGE_KEY, preferredThemeId);
-  } catch {
-    // Ignore storage failures
-  }
-  sim.arena.themeId = preferredThemeId;
-  syncThemeUI();
-  if (activeModal === 'levels') {
-    renderLevelGrid();
-  }
-  audio.playUiClick();
 }
 
 function syncScreenOverlays(): void {
@@ -535,7 +506,7 @@ function selectArena(index: number): void {
   if (all.length === 0) return;
   currentArenaIdx = ((index % all.length) + all.length) % all.length;
   sim.loadArena(all[currentArenaIdx]);
-  sim.arena.themeId = preferredThemeId;
+  sim.arena.themeId = DEFAULT_THEME_ID;
   applyArenaGhost(sim.arena.id);
   stageBanner.classList.add('hidden');
   updateReadyCardCopy();
@@ -809,8 +780,6 @@ window.addEventListener('keydown', (e) => {
   } else if (e.code === 'KeyT' && devMode) {
     tuningPanel.classList.toggle('hidden');
     audio.playUiClick();
-  } else if (e.code === 'KeyC' && !e.ctrlKey && !e.metaKey && !e.altKey) {
-    toggleTheme();
   } else if (e.code === 'KeyR') {
     stageBanner.classList.add('hidden');
     sim.reset();
@@ -930,7 +899,6 @@ for (const backdrop of [levelSelectModal, guideModal, settingsModal]) {
 }
 
 // Settings controls
-btnSettingTheme.addEventListener('click', () => toggleTheme());
 btnSettingGhost.addEventListener('click', () => toggleGhost());
 btnSettingHints.addEventListener('click', () => toggleHints());
 btnSettingBgm.addEventListener('click', () => toggleBgm());
@@ -1052,7 +1020,7 @@ btnTuningReset.addEventListener('click', () => {
 });
 
 buildTuningUI();
-sim.arena.themeId = preferredThemeId;
+sim.arena.themeId = DEFAULT_THEME_ID;
 applyArenaGhost(sim.arena.id);
 updateCampaignBadges();
 updateReadyCardCopy();

@@ -50,7 +50,7 @@ export const TOOLS: ToolMeta[] = [
     label: 'Safe Wall',
     hotkey: '2',
     icon: '╱',
-    hint: 'Click points to chain safe neon walls · Double-click / Right-click / Enter to finish',
+    hint: 'Click points to chain safe clay walls · Double-click / Right-click / Enter to finish',
   },
   {
     id: 'wall-hazard',

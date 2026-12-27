@@ -2082,7 +2082,7 @@ export class LevelEditor {
             <input class="os-insp-range" type="range" min="700" max="1700" step="20" value="${this.defaultRailSpeed}" data-opt="rail-speed" />
           </div>
           <div class="os-insp-row">
-            <div class="os-insp-label"><span>Neon Color</span></div>
+            <div class="os-insp-label"><span>Rail Color</span></div>
             <div class="os-insp-swatches" data-opt="rail-colors"></div>
           </div>
           <div class="os-help-list">
@@ -2258,7 +2258,7 @@ export class LevelEditor {
           <div class="os-insp-row">
             <div class="os-insp-label"><span>Wall Kind</span></div>
             <select class="os-insp-select" data-prop="kind">
-              <option value="safe" ${wall.kind === 'safe' ? 'selected' : ''}>Safe Neon Wall</option>
+              <option value="safe" ${wall.kind === 'safe' ? 'selected' : ''}>Safe Clay Wall</option>
               <option value="hazard" ${wall.kind === 'hazard' ? 'selected' : ''}>Hazard Spike Wall</option>
             </select>
           </div>

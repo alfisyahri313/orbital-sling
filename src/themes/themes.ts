@@ -72,7 +72,7 @@ export interface VisualThemeSpec {
   backdropKey: string;
   altBackdropKey: string;
   keyArtPath: string;
-  materialStyle: 'clay' | 'neon';
+  materialStyle: 'clay';
   surface: VisualThemeSurface;
   lighting: VisualThemeLighting;
   palette: VisualThemePalette;
@@ -150,81 +150,12 @@ export const THEMES: Record<ThemeId, VisualThemeSpec> = {
       dioramaCloud: '#d9a7c7',
     },
   },
-  'neon-cyber': {
-    id: 'neon-cyber',
-    name: 'Neon Cyber',
-    shortLabel: 'Neon',
-    description:
-      'High-contrast obsidian deep-space vector arena with luminous cyan, gold, and magenta plasma geometry.',
-    hudClass: 'theme-neon',
-    backdropKey: 'arena-nebula-1',
-    altBackdropKey: 'arena-nebula-2',
-    keyArtPath: './assets/ui/title-keyart.png',
-    materialStyle: 'neon',
-    surface: {
-      roughness: 0.32,
-      metalness: 0.62,
-      bumpScale: 0,
-      stopMotionFps: null,
-    },
-    lighting: {
-      skyBg: '#070b1a',
-      fogColor: '#080d22',
-      ambientColor: '#90b4ff',
-      keyLightColor: '#d8f3ff',
-      hemiSkyColor: '#38e8ff',
-      hemiGroundColor: '#120a2a',
-      rimLightColor: '#ff3cac',
-    },
-    palette: {
-      bgDeep: '#070b1a',
-      bgGrid: 'rgba(56, 232, 255, 0.12)',
-      safeWallBody: '#162247',
-      safeWallTrim: '#38e8ff',
-      safeWallJoint: '#38e8ff',
-      hazardWallBody: '#3a0e1e',
-      hazardSpike: '#ff3b5c',
-      droneBody: '#38e8ff',
-      droneAccent: '#a78bfa',
-      droneCockpit: '#e8fbff',
-      droneSurge: '#ffd166',
-      droneTrail: '#38e8ff',
-      droneTrailSurge: '#ffd166',
-      hubStandard: '#38e8ff',
-      hubCapacitor: '#ffd166',
-      hubElastic: '#ff3cac',
-      hubPost: '#1a274f',
-      bumperBody: '#7c2ae8',
-      bumperCore: '#ff3cac',
-      railBase: '#101935',
-      railStripe: '#38e8ff',
-      railChevron: '#38e8ff',
-      railOverclock: '#ffd166',
-      boostRingOuter: '#38e8ff',
-      boostRingInner: '#ffd166',
-      prismCore: '#ff3cac',
-      prismShell: '#38e8ff',
-      tetherBeam: '#38e8ff',
-      tetherApex: '#ffd166',
-      shardPalette: ['#38e8ff', '#7dffb3', '#ffd166', '#ff3cac', '#a78bfa'],
-      explosionAccent: '#ff3cac',
-      minimapBg: 'rgba(8, 13, 30, 0.82)',
-      minimapBorder: 'rgba(56, 232, 255, 0.45)',
-      popupPrimary: '#38e8ff',
-      popupAccent: '#ff3cac',
-      editorAccent: '#38e8ff',
-      dioramaHill: '#111b3a',
-      dioramaFoliage: '#1a2c5a',
-      dioramaTrunk: '#101935',
-      dioramaCloud: '#38e8ff',
-    },
-  },
 };
 
-export const THEME_LIST: VisualThemeSpec[] = [THEMES['clay-world'], THEMES['neon-cyber']];
+export const THEME_LIST: VisualThemeSpec[] = [THEMES['clay-world']];
 
 export function isValidThemeId(value: unknown): value is ThemeId {
-  return typeof value === 'string' && Object.prototype.hasOwnProperty.call(THEMES, value);
+  return value === 'clay-world';
 }
 
 export function getTheme(id?: ThemeId): VisualThemeSpec {
@@ -232,10 +163,4 @@ export function getTheme(id?: ThemeId): VisualThemeSpec {
     return THEMES[id];
   }
   return THEMES[DEFAULT_THEME_ID];
-}
-
-export function getNextThemeId(current?: ThemeId): ThemeId {
-  const active = current && isValidThemeId(current) ? current : DEFAULT_THEME_ID;
-  const idx = THEME_LIST.findIndex((t) => t.id === active);
-  return THEME_LIST[(idx + 1) % THEME_LIST.length].id;
 }

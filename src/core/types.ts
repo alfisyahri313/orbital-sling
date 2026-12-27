@@ -2,7 +2,7 @@ import type { Vec2 } from './math';
 
 export type HubType = 'standard' | 'capacitor' | 'elastic';
 export type WallKind = 'safe' | 'hazard';
-export type ThemeId = 'clay-world' | 'neon-cyber';
+export type ThemeId = 'clay-world';
 
 export interface TuningConfig {
   minSpeed: number;

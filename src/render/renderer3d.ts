@@ -3,12 +3,12 @@ import type { GameSimulation } from '../core/simulation';
 import type { Hub, MagRail, ThemeId, WallSegment } from '../core/types';
 import { dist, len, type Vec2 } from '../core/math';
 import { DEFAULT_THEME_ID, getTheme, type VisualThemeSpec } from '../themes/themes';
-import { TOY_ARENAS } from '../levels/arenas';
 import type { AssetLoader } from './assetLoader';
 import {
   createChevronGeometry as buildChevronGeometry,
   createClayBumpTexture as buildClayBumpTexture,
   createClayChevronGeometry as buildClayChevronGeometry,
+  createClayStarGeometry,
   createSoftDotTexture as buildSoftDotTexture,
   disposeObjectTree as disposeThreeSubtree,
   sculptLumpyGeometry as sculptLumpyMeshGeometry,
@@ -120,9 +120,7 @@ interface DioramaBody {
   phase: number;
 }
 
-const MAX_TRAIL_VERTS = 160;
 const MAX_CLAY_TRAIL_PUFFS = 36;
-const MAX_PARTICLES = 600;
 const MAX_CLAY_SPLATS = 240;
 const MAX_RINGS = 48;
 const FOV_DEG = 48;
@@ -168,7 +166,7 @@ export class GameRenderer3D {
 
   // Procedural textures & backdrop planes
   private texLoader = new THREE.TextureLoader();
-  private backdropTextures: Record<'arena-nebula-1' | 'arena-nebula-2' | 'clay-diorama-1', THREE.Texture>;
+  private clayBackdropTex: THREE.Texture;
   private backdropMesh: THREE.Mesh;
   private backdropMat: THREE.MeshBasicMaterial;
   private starfield: THREE.Points;
@@ -194,7 +192,6 @@ export class GameRenderer3D {
   private flowBeadMat: THREE.MeshBasicMaterial | null = null;
 
   // Shared reusable geometries & materials (disposed only in dispose())
-  private sharedShardGeo: THREE.OctahedronGeometry;
   private sharedClayShardGeo: THREE.BufferGeometry;
   private sharedShardHaloGeo: THREE.RingGeometry;
   private sharedShardMats = new Map<string, THREE.MeshStandardMaterial>();
@@ -202,14 +199,10 @@ export class GameRenderer3D {
   private sharedClayChevronGeo: THREE.BufferGeometry;
   private sharedGuideGeo: THREE.BufferGeometry;
 
-  // Dynamic drone assembly (dual theme variants: neon & clay)
+  // Dynamic Clay Cosmos drone assembly
   private droneGroup = new THREE.Group();
   private droneShip = new THREE.Group();
-  private droneShipNeon = new THREE.Group();
   private droneShipClay = new THREE.Group();
-  private droneHullMat: THREE.MeshStandardMaterial;
-  private droneWingMat: THREE.MeshStandardMaterial;
-  private droneCoreMat: THREE.MeshBasicMaterial;
   private droneClayBodyMat: THREE.MeshStandardMaterial;
   private droneClayAccentMat: THREE.MeshStandardMaterial;
   private droneClayFlameMat: THREE.MeshBasicMaterial;
@@ -246,11 +239,7 @@ export class GameRenderer3D {
   private sightHitMarkerMat: THREE.MeshBasicMaterial;
   private sightHazardCross: THREE.LineSegments;
 
-  // Dynamic 3D velocity ribbon trail (neon) & puffy clay cloud trail (clay)
-  private trailMesh: THREE.Mesh;
-  private trailGeo: THREE.BufferGeometry;
-  private trailPositions: Float32Array;
-  private trailColors: Float32Array;
+  // Dynamic puffy clay cloud trail
   private clayTrailInst: THREE.InstancedMesh;
   private clayTrailMat: THREE.MeshStandardMaterial;
 
@@ -271,11 +260,7 @@ export class GameRenderer3D {
   private ghostRing: THREE.Mesh;
   private ghostRingMat: THREE.MeshBasicMaterial;
 
-  // Dynamic 3D spark particles (neon) & blobby clay splats (clay)
-  private particlePoints: THREE.Points;
-  private particleGeo: THREE.BufferGeometry;
-  private particlePositions: Float32Array;
-  private particleColors: Float32Array;
+  // Dynamic blobby clay splats
   private claySplatInst: THREE.InstancedMesh;
   private claySplatMat: THREE.MeshStandardMaterial;
 
@@ -334,23 +319,18 @@ export class GameRenderer3D {
     this.clayBumpTex = this.createClayBumpTexture();
 
     // Shared reusable geometries
-    this.sharedShardGeo = new THREE.OctahedronGeometry(9.5, 0);
-    this.sharedClayShardGeo = this.sculptLumpyGeometry(new THREE.IcosahedronGeometry(9.2, 1), 0.14, 17);
-    this.sharedShardHaloGeo = new THREE.RingGeometry(8, 12.5, 16);
+    this.sharedClayShardGeo = createClayStarGeometry(17, 8, 5.5);
+    this.sharedShardHaloGeo = new THREE.RingGeometry(15, 22, 24);
     this.sharedChevronGeo = this.createChevronGeometry(10, 12, 3.2);
     this.sharedClayChevronGeo = this.createClayChevronGeometry(9.5, 11.5, 3.8);
     this.sharedGuideGeo = this.createChevronGeometry(7, 8, 2.2);
 
-    // Deep space backdrops at Z = -480
-    this.backdropTextures = {
-      'arena-nebula-1': this.loadBackdropTexture('./assets/backgrounds/arena-nebula-1.png'),
-      'arena-nebula-2': this.loadBackdropTexture('./assets/backgrounds/arena-nebula-2.png'),
-      'clay-diorama-1': this.loadBackdropTexture('./assets/backgrounds/clay-diorama-1.png'),
-    };
+    // Deep space Clay Cosmos backdrop at Z = -480
+    this.clayBackdropTex = this.loadBackdropTexture('./assets/backgrounds/clay-diorama-1.png');
     this.backdropMat = new THREE.MeshBasicMaterial({
-      map: this.backdropTextures['clay-diorama-1'],
+      map: this.clayBackdropTex,
       transparent: true,
-      opacity: 0.8,
+      opacity: 0.82,
       depthWrite: false,
       fog: false,
     });
@@ -367,9 +347,6 @@ export class GameRenderer3D {
 
     // Build dynamic actors & FX
     const droneParts = this.createDroneAssembly();
-    this.droneHullMat = droneParts.hullMat;
-    this.droneWingMat = droneParts.wingMat;
-    this.droneCoreMat = droneParts.coreMat;
     this.droneClayBodyMat = droneParts.clayBodyMat;
     this.droneClayAccentMat = droneParts.clayAccentMat;
     this.droneClayFlameMat = droneParts.clayFlameMat;
@@ -406,13 +383,6 @@ export class GameRenderer3D {
     this.sightHazardCross = sightParts.hazardCross;
     this.scene.add(this.sightlineGroup);
 
-    const trailParts = this.createTrailVisuals();
-    this.trailMesh = trailParts.mesh;
-    this.trailGeo = trailParts.geo;
-    this.trailPositions = trailParts.positions;
-    this.trailColors = trailParts.colors;
-    this.scene.add(this.trailMesh);
-
     const clayTrailParts = this.createClayTrailVisuals();
     this.clayTrailInst = clayTrailParts.inst;
     this.clayTrailMat = clayTrailParts.mat;
@@ -433,13 +403,6 @@ export class GameRenderer3D {
     this.ghostRing = ghostParts.ring;
     this.ghostRingMat = ghostParts.ringMat;
     this.scene.add(this.ghostGroup);
-
-    const particleParts = this.createParticleSystem();
-    this.particlePoints = particleParts.points;
-    this.particleGeo = particleParts.geo;
-    this.particlePositions = particleParts.positions;
-    this.particleColors = particleParts.colors;
-    this.scene.add(this.particlePoints);
 
     const claySplatParts = this.createClaySplatSystem();
     this.claySplatInst = claySplatParts.inst;
@@ -529,16 +492,13 @@ export class GameRenderer3D {
     this.clearArenaGroup();
     this.softDotTex.dispose();
     this.clayBumpTex.dispose();
-    this.backdropTextures['arena-nebula-1'].dispose();
-    this.backdropTextures['arena-nebula-2'].dispose();
-    this.backdropTextures['clay-diorama-1'].dispose();
+    this.clayBackdropTex.dispose();
     this.backdropMesh.geometry.dispose();
     this.backdropMat.dispose();
 
     this.starfield.geometry.dispose();
     (this.starfield.material as THREE.Material).dispose();
 
-    this.sharedShardGeo.dispose();
     this.sharedClayShardGeo.dispose();
     this.sharedShardHaloGeo.dispose();
     for (const m of this.sharedShardMats.values()) m.dispose();
@@ -553,8 +513,6 @@ export class GameRenderer3D {
     this.disposeObjectTree(this.recoveryBeaconGroup);
     this.disposeObjectTree(this.ghostGroup);
 
-    this.trailGeo.dispose();
-    (this.trailMesh.material as THREE.Material).dispose();
     this.clayTrailInst.geometry.dispose();
     this.clayTrailMat.dispose();
 
@@ -564,8 +522,6 @@ export class GameRenderer3D {
     }
     this.ringPool = [];
 
-    this.particleGeo.dispose();
-    (this.particlePoints.material as THREE.Material).dispose();
     this.claySplatInst.geometry.dispose();
     this.claySplatMat.dispose();
 
@@ -577,40 +533,35 @@ export class GameRenderer3D {
   // =========================================================================
 
   private isClayTheme(): boolean {
-    return this.activeTheme.materialStyle === 'clay';
+    return true;
   }
 
   private applyThemeLighting(theme: VisualThemeSpec): void {
-    const isClay = theme.materialStyle === 'clay';
     const l = theme.lighting;
 
     this.scene.background = new THREE.Color(l.skyBg);
-    this.scene.fog = new THREE.FogExp2(l.fogColor, isClay ? 0.00013 : 0.00018);
+    this.scene.fog = new THREE.FogExp2(l.fogColor, 0.00013);
 
     this.ambientLight.color.set(l.ambientColor);
-    this.ambientLight.intensity = isClay ? 0.42 : 0.14;
+    this.ambientLight.intensity = 0.42;
 
     this.hemiLight.color.set(l.hemiSkyColor);
     this.hemiLight.groundColor.set(l.hemiGroundColor);
-    this.hemiLight.intensity = isClay ? 1.15 : 1.05;
+    this.hemiLight.intensity = 1.15;
 
     this.keyLight.color.set(l.keyLightColor);
-    this.keyLight.intensity = isClay ? 2.15 : 1.45;
+    this.keyLight.intensity = 2.15;
 
     this.rimLight.color.set(l.rimLightColor);
-    this.rimLight.intensity = isClay ? 0.98 : 0.78;
+    this.rimLight.intensity = 0.98;
 
-    this.webgl.toneMappingExposure = isClay ? 1.16 : 1.22;
+    this.webgl.toneMappingExposure = 1.16;
 
-    // Toggle drone & FX visual modes cleanly
-    this.droneShipNeon.visible = !isClay;
-    this.droneShipClay.visible = isClay;
-    this.trailMesh.visible = !isClay;
-    this.clayTrailInst.visible = isClay;
-    this.particlePoints.visible = !isClay;
-    this.claySplatInst.visible = isClay;
-    this.droneGroundRingMat.color.set(isClay ? theme.palette.droneBody : '#38e8ff');
-    this.droneGroundRingMat.opacity = isClay ? 0.36 : 0.42;
+    this.droneShipClay.visible = true;
+    this.clayTrailInst.visible = true;
+    this.claySplatInst.visible = true;
+    this.droneGroundRingMat.color.set(theme.palette.droneBody);
+    this.droneGroundRingMat.opacity = 0.36;
   }
 
   private createClayMaterial(
@@ -798,7 +749,6 @@ export class GameRenderer3D {
 
   private disposeObjectTree(root: THREE.Object3D): void {
     const sharedGeos = new Set<THREE.BufferGeometry>([
-      this.sharedShardGeo,
       this.sharedClayShardGeo,
       this.sharedShardHaloGeo,
       this.sharedChevronGeo,
@@ -811,35 +761,24 @@ export class GameRenderer3D {
 
   private rebuildArenaGeometry(sim: GameSimulation, theme: VisualThemeSpec): void {
     this.clearArenaGroup();
-    const isClay = theme.materialStyle === 'clay';
 
     // Update backdrop plane texture & center on arena bounds
     const b = sim.arena.bounds;
     const centerX = (b.minX + b.maxX) * 0.5;
     const centerY = -(b.minY + b.maxY) * 0.5;
-    const usePrimary = sim.arena.id === TOY_ARENAS[0]?.id;
-    const desiredKey = usePrimary ? theme.backdropKey : theme.altBackdropKey;
-    const texKey: 'arena-nebula-1' | 'arena-nebula-2' | 'clay-diorama-1' =
-      desiredKey === 'clay-diorama-1' || desiredKey === 'arena-nebula-1' || desiredKey === 'arena-nebula-2'
-        ? desiredKey
-        : 'clay-diorama-1';
-    this.backdropMat.map = this.backdropTextures[texKey];
-    this.backdropMat.opacity = isClay ? 0.82 : 0.62;
+    this.backdropMat.map = this.clayBackdropTex;
+    this.backdropMat.opacity = 0.82;
     this.backdropMat.needsUpdate = true;
     this.backdropMesh.position.set(centerX, centerY, -480);
 
-    // 1. Deep space abyss layer: dual cyber grids (neon) OR sculpted 3D Clay Cosmos diorama (clay)
-    if (isClay) {
-      this.buildClaySpaceDiorama(sim, theme);
-    } else {
-      this.buildCyberGrids(sim);
-    }
+    // 1. Deep space sculpted 3D Clay Cosmos diorama
+    this.buildClaySpaceDiorama(sim, theme);
 
     // 1b. Master Golden Flow Path gently beneath gameplay plane (Z = -18)
     this.buildFlowPath3D(sim.arena.flowPath, theme);
 
-    // 2. Extruded 3D Walls & Spikes
-    this.buildWalls3D(sim.walls, theme);
+    // 2. Sculpted 3D Clay Walls & Spikes
+    this.buildClayWalls3D(sim.walls, theme);
 
     // 3. Elevated 3D Mag-Rails
     this.buildMagRails3D(sim.magRails, theme);
@@ -864,37 +803,6 @@ export class GameRenderer3D {
 
     // 9. 3D Guide Chevrons
     this.buildGuides3D(sim, theme);
-  }
-
-  private buildCyberGrids(sim: GameSimulation): void {
-    const b = sim.arena.bounds;
-    const makeGrid = (z: number, step: number, margin: number, color: number, opacity: number) => {
-      const minX = Math.floor((b.minX - margin) / step) * step;
-      const maxX = Math.ceil((b.maxX + margin) / step) * step;
-      const minY = Math.floor((-b.maxY - margin) / step) * step;
-      const maxY = Math.ceil((-b.minY + margin) / step) * step;
-
-      const verts: number[] = [];
-      for (let x = minX; x <= maxX; x += step) {
-        verts.push(x, minY, z, x, maxY, z);
-      }
-      for (let y = minY; y <= maxY; y += step) {
-        verts.push(minX, y, z, maxX, y, z);
-      }
-
-      const geo = new THREE.BufferGeometry();
-      geo.setAttribute('position', new THREE.Float32BufferAttribute(verts, 3));
-      const mat = new THREE.LineBasicMaterial({
-        color,
-        transparent: true,
-        opacity,
-        depthWrite: false,
-      });
-      this.arenaGroup.add(new THREE.LineSegments(geo, mat));
-    };
-
-    makeGrid(-55, 160, 560, 0x38e8ff, 0.13);
-    makeGrid(-180, 320, 1280, 0x7c5cff, 0.11);
   }
 
   private buildFlowPath3D(flowPath: Vec2[] | undefined, theme: VisualThemeSpec): void {
@@ -1150,147 +1058,6 @@ export class GameRenderer3D {
     beadInst.instanceMatrix.needsUpdate = true;
     if (beadInst.instanceColor) beadInst.instanceColor.needsUpdate = true;
     this.arenaGroup.add(beadInst);
-  }
-
-  private buildWalls3D(walls: WallSegment[], theme: VisualThemeSpec): void {
-    const isClay = theme.materialStyle === 'clay';
-    const p = theme.palette;
-
-    if (isClay) {
-      this.buildClayWalls3D(walls, theme);
-      return;
-    }
-
-    const safeWallMat = new THREE.MeshStandardMaterial({
-      color: 0x101835,
-      emissive: 0x091638,
-      emissiveIntensity: 0.55,
-      roughness: 0.34,
-      metalness: 0.72,
-    });
-    const safeBevelMat = new THREE.MeshStandardMaterial({
-      color: 0x1d2e5e,
-      emissive: 0x123266,
-      emissiveIntensity: 0.65,
-      roughness: 0.28,
-      metalness: 0.78,
-    });
-    const safeTrimMat = new THREE.MeshBasicMaterial({ color: p.safeWallTrim });
-    const safeStrutMat = new THREE.MeshStandardMaterial({
-      color: 0x26447a,
-      emissive: 0x1e9bd6,
-      emissiveIntensity: 0.6,
-      roughness: 0.3,
-      metalness: 0.7,
-    });
-
-    const hazardWallMat = new THREE.MeshStandardMaterial({
-      color: 0x2a0915,
-      emissive: 0x4a081b,
-      emissiveIntensity: 0.75,
-      roughness: 0.38,
-      metalness: 0.62,
-    });
-    const hazardTrimMat = new THREE.MeshBasicMaterial({ color: p.hazardSpike });
-    const spikeMat = new THREE.MeshStandardMaterial({
-      color: 0xff2955,
-      emissive: 0xd9113a,
-      emissiveIntensity: 0.9,
-      roughness: 0.24,
-      metalness: 0.45,
-    });
-
-    const spikeMatrices: THREE.Matrix4[] = [];
-    const dummy = new THREE.Object3D();
-
-    for (const w of walls) {
-      const ax = w.a.x;
-      const ay = -w.a.y;
-      const bx = w.b.x;
-      const by = -w.b.y;
-      const dx = bx - ax;
-      const dy = by - ay;
-      const segLen = Math.hypot(dx, dy);
-      if (segLen < 1) continue;
-
-      const angle = Math.atan2(dy, dx);
-      const midX = (ax + bx) * 0.5;
-      const midY = (ay + by) * 0.5;
-
-      const wallGroup = new THREE.Group();
-      wallGroup.position.set(midX, midY, 0);
-      wallGroup.rotation.z = angle;
-
-      if (w.kind === 'safe') {
-        const body = new THREE.Mesh(new THREE.BoxGeometry(segLen + 14, 16, 72), safeWallMat);
-        body.position.z = -14;
-        wallGroup.add(body);
-
-        const bevel = new THREE.Mesh(new THREE.BoxGeometry(segLen + 10, 11, 5), safeBevelMat);
-        bevel.position.z = 21.5;
-        wallGroup.add(bevel);
-
-        const topTrim = new THREE.Mesh(new THREE.BoxGeometry(segLen + 12, 4.2, 3.2), safeTrimMat);
-        topTrim.position.z = 24;
-        wallGroup.add(topTrim);
-
-        const midSeam = new THREE.Mesh(new THREE.BoxGeometry(segLen + 15, 17, 2.2), safeTrimMat);
-        midSeam.position.z = 4;
-        wallGroup.add(midSeam);
-
-        const strutCount = Math.max(2, Math.round(segLen / 240) + 1);
-        const strutGeo = new THREE.BoxGeometry(6, 20, 74);
-        for (let i = 0; i < strutCount; i++) {
-          const t = i / (strutCount - 1) - 0.5;
-          const strut = new THREE.Mesh(strutGeo, safeStrutMat);
-          strut.position.set(t * segLen, 0, -14);
-          wallGroup.add(strut);
-        }
-      } else {
-        const body = new THREE.Mesh(new THREE.BoxGeometry(segLen + 12, 16, 70), hazardWallMat);
-        body.position.z = -15;
-        wallGroup.add(body);
-
-        const topTrim = new THREE.Mesh(new THREE.BoxGeometry(segLen + 12, 4.8, 3.6), hazardTrimMat);
-        topTrim.position.z = 21.5;
-        wallGroup.add(topTrim);
-
-        const simDx = w.b.x - w.a.x;
-        const simDy = w.b.y - w.a.y;
-        const simLen = Math.hypot(simDx, simDy) || 1;
-        const simTx = simDx / simLen;
-        const simTy = simDy / simLen;
-        const side = w.spikeSide ?? 1;
-        const nx3 = -simTy * side;
-        const ny3 = -(simTx * side);
-        const normalAngle = Math.atan2(ny3, nx3);
-
-        const spacing = 26;
-        const count = Math.max(2, Math.floor(segLen / spacing));
-        for (let i = 0; i < count; i++) {
-          const tm = (i + 0.5) / count;
-          const sx = ax + dx * tm + nx3 * 13;
-          const sy = ay + dy * tm + ny3 * 13;
-          dummy.position.set(sx, sy, 5);
-          dummy.rotation.set(0, 0, normalAngle - Math.PI / 2);
-          dummy.scale.set(1, 1, 1);
-          dummy.updateMatrix();
-          spikeMatrices.push(dummy.matrix.clone());
-        }
-      }
-
-      this.arenaGroup.add(wallGroup);
-    }
-
-    if (spikeMatrices.length > 0) {
-      const spikeGeo = new THREE.ConeGeometry(9.5, 22, 4);
-      const instanced = new THREE.InstancedMesh(spikeGeo, spikeMat, spikeMatrices.length);
-      for (let i = 0; i < spikeMatrices.length; i++) {
-        instanced.setMatrixAt(i, spikeMatrices[i]);
-      }
-      instanced.instanceMatrix.needsUpdate = true;
-      this.arenaGroup.add(instanced);
-    }
   }
 
   private buildClayWalls3D(walls: WallSegment[], theme: VisualThemeSpec): void {
@@ -2271,54 +2038,36 @@ export class GameRenderer3D {
   }
 
   private buildShards3D(sim: GameSimulation, theme: VisualThemeSpec): void {
-    const isClay = theme.materialStyle === 'clay';
     const clayPalette = theme.palette.shardPalette;
 
     for (let i = 0; i < sim.shards.length; i++) {
       const s = sim.shards[i];
-      const shardColor = isClay ? clayPalette[i % clayPalette.length] : s.color;
-      const matKey = `${theme.materialStyle}:${shardColor.toLowerCase()}`;
+      const shardColor = clayPalette[i % clayPalette.length];
+      const matKey = `clay:${shardColor.toLowerCase()}`;
       let mat = this.sharedShardMats.get(matKey);
       if (!mat) {
-        if (isClay) {
-          mat = this.createClayMaterial(shardColor, {
-            emissiveIntensity: 0.28,
-            roughness: 0.76,
-            metalness: 0.04,
-          });
-        } else {
-          const col = new THREE.Color(shardColor);
-          mat = new THREE.MeshStandardMaterial({
-            color: col,
-            emissive: col,
-            emissiveIntensity: 0.9,
-            roughness: 0.15,
-            metalness: 0.35,
-            flatShading: true,
-          });
-        }
+        mat = this.createClayMaterial(shardColor, {
+          emissiveIntensity: 0.44,
+          roughness: 0.68,
+          metalness: 0.04,
+        });
         this.sharedShardMats.set(matKey, mat);
       }
 
-      const mesh = new THREE.Mesh(isClay ? this.sharedClayShardGeo : this.sharedShardGeo, mat);
-      if (isClay) {
-        mesh.scale.set(1.05, 1.05, 1.05);
-      } else {
-        mesh.scale.set(0.86, 0.86, 1.38);
-      }
-      mesh.position.set(s.pos.x, -s.pos.y, 10);
+      const mesh = new THREE.Mesh(this.sharedClayShardGeo, mat);
+      mesh.position.set(s.pos.x, -s.pos.y, 12);
       this.arenaGroup.add(mesh);
 
       const haloMat = new THREE.MeshBasicMaterial({
         color: shardColor,
         transparent: true,
-        opacity: isClay ? 0.28 : 0.32,
+        opacity: 0.45,
         side: THREE.DoubleSide,
         blending: THREE.AdditiveBlending,
         depthWrite: false,
       });
       const halo = new THREE.Mesh(this.sharedShardHaloGeo, haloMat);
-      halo.position.set(s.pos.x, -s.pos.y, 0.8);
+      halo.position.set(s.pos.x, -s.pos.y, 1.0);
       this.arenaGroup.add(halo);
 
       this.shardVisuals.push({
@@ -2352,69 +2101,11 @@ export class GameRenderer3D {
   }
 
   // =========================================================================
-  // Dynamic Actors & FX Builders (Dual Neon + Clay Drone, Trails, Splats)
+  // Dynamic Actors & FX Builders (Clay Cosmos Drone, Trails, Splats)
   // =========================================================================
 
   private createDroneAssembly() {
-    // --- Variant A: Neon Cyber angular vector ship ---
-    const hullMat = new THREE.MeshStandardMaterial({
-      color: 0xf0f9ff,
-      emissive: 0x38e8ff,
-      emissiveIntensity: 0.45,
-      roughness: 0.2,
-      metalness: 0.72,
-      flatShading: true,
-    });
-    const wingMat = new THREE.MeshStandardMaterial({
-      color: 0x162b54,
-      emissive: 0x22c8ff,
-      emissiveIntensity: 0.65,
-      roughness: 0.25,
-      metalness: 0.78,
-      flatShading: true,
-    });
-    const coreMat = new THREE.MeshBasicMaterial({ color: 0x7ef2ff });
-
-    const noseGeo = new THREE.ConeGeometry(7.2, 24, 4);
-    noseGeo.rotateZ(-Math.PI / 2);
-    const nose = new THREE.Mesh(noseGeo, hullMat);
-    nose.position.set(6, 0, 0);
-    this.droneShipNeon.add(nose);
-
-    const tailGeo = new THREE.ConeGeometry(6.4, 13, 4);
-    tailGeo.rotateZ(Math.PI / 2);
-    const tail = new THREE.Mesh(tailGeo, wingMat);
-    tail.position.set(-8, 0, 0);
-    this.droneShipNeon.add(tail);
-
-    const wingShape = new THREE.Shape();
-    wingShape.moveTo(6, 2);
-    wingShape.lineTo(-12, 16);
-    wingShape.lineTo(-15, 13);
-    wingShape.lineTo(-7, 2);
-    wingShape.closePath();
-    const leftWingGeo = new THREE.ExtrudeGeometry(wingShape, { depth: 2.8, bevelEnabled: false });
-    leftWingGeo.translate(0, 0, -1.4);
-    this.droneShipNeon.add(new THREE.Mesh(leftWingGeo, wingMat));
-    const rightWing = new THREE.Mesh(leftWingGeo.clone(), wingMat);
-    rightWing.scale.y = -1;
-    this.droneShipNeon.add(rightWing);
-
-    const fin = new THREE.Mesh(new THREE.BoxGeometry(14, 2.2, 6), hullMat);
-    fin.position.set(-3, 0, 4.2);
-    this.droneShipNeon.add(fin);
-
-    const cockpit = new THREE.Mesh(new THREE.OctahedronGeometry(4.4, 0), coreMat);
-    cockpit.scale.set(1.3, 0.85, 0.85);
-    cockpit.position.set(1.5, 0, 3.2);
-    this.droneShipNeon.add(cockpit);
-
-    const thruster = new THREE.Mesh(new THREE.ConeGeometry(4.6, 13, 8), coreMat);
-    thruster.rotation.z = Math.PI / 2;
-    thruster.position.set(-15, 0, 0);
-    this.droneShipNeon.add(thruster);
-
-    // --- Variant B: Platypus-inspired Chunky Tangerine-Yellow Clay Spaceship ---
+    // --- Platypus-inspired Chunky Tangerine-Yellow Clay Spaceship ---
     const clayBodyMat = this.createClayMaterial('#ffae19', { emissiveIntensity: 0.24, roughness: 0.82 });
     const clayAccentMat = this.createClayMaterial('#e05a2b', { emissiveIntensity: 0.2, roughness: 0.84 });
     const clayCockpitMat = this.createClayMaterial('#2a2220', { emissiveIntensity: 0.06, roughness: 0.35, metalness: 0.12 });
@@ -2492,13 +2183,13 @@ export class GameRenderer3D {
     flameBulb.position.set(-20, 0, 0);
     this.droneShipClay.add(flameBulb);
 
-    this.droneShip.add(this.droneShipNeon, this.droneShipClay);
+    this.droneShip.add(this.droneShipClay);
     this.droneShip.rotation.order = 'ZYX';
     this.droneGroup.add(this.droneShip);
 
     // Additive kinetic aura
     const auraMat = new THREE.MeshBasicMaterial({
-      color: 0x38e8ff,
+      color: 0xffd54f,
       transparent: true,
       opacity: 0.25,
       blending: THREE.AdditiveBlending,
@@ -2511,9 +2202,9 @@ export class GameRenderer3D {
 
     // Crisp ground footprint ring on Z = 0.6
     const groundRingMat = new THREE.MeshBasicMaterial({
-      color: 0x38e8ff,
+      color: 0xffae19,
       transparent: true,
-      opacity: 0.42,
+      opacity: 0.36,
       side: THREE.DoubleSide,
       depthWrite: false,
     });
@@ -2523,7 +2214,7 @@ export class GameRenderer3D {
 
     // Dynamic magnetic attraction field ring (subtle passive aura; bright pulsing magenta/gold when boosted)
     const magnetRingMat = new THREE.MeshBasicMaterial({
-      color: 0x38e8ff,
+      color: 0xffe5a3,
       transparent: true,
       opacity: 0.1,
       side: THREE.DoubleSide,
@@ -2549,9 +2240,6 @@ export class GameRenderer3D {
     this.droneGroup.add(this.railFlareGroup);
 
     return {
-      hullMat,
-      wingMat,
-      coreMat,
       clayBodyMat,
       clayAccentMat,
       clayFlameMat,
@@ -2645,38 +2333,6 @@ export class GameRenderer3D {
     return { mainLine, mainGeo, mainMat, bounceLine, bounceGeo, bounceMat, hitMarker, hitMarkerMat, hazardCross };
   }
 
-  private createTrailVisuals() {
-    const positions = new Float32Array(MAX_TRAIL_VERTS * 2 * 3);
-    const colors = new Float32Array(MAX_TRAIL_VERTS * 2 * 3);
-    const indices: number[] = [];
-    for (let i = 0; i < MAX_TRAIL_VERTS - 1; i++) {
-      const a = i * 2;
-      const b = a + 1;
-      const c = a + 2;
-      const d = a + 3;
-      indices.push(a, b, c, b, d, c);
-    }
-
-    const geo = new THREE.BufferGeometry();
-    geo.setAttribute('position', new THREE.BufferAttribute(positions, 3));
-    geo.setAttribute('color', new THREE.BufferAttribute(colors, 3));
-    geo.setIndex(indices);
-    geo.setDrawRange(0, 0);
-
-    const mat = new THREE.MeshBasicMaterial({
-      vertexColors: true,
-      transparent: true,
-      opacity: 0.88,
-      blending: THREE.AdditiveBlending,
-      side: THREE.DoubleSide,
-      depthWrite: false,
-    });
-
-    const mesh = new THREE.Mesh(geo, mat);
-    mesh.frustumCulled = false;
-    return { mesh, geo, positions, colors };
-  }
-
   private createClayTrailVisuals() {
     // Puffy rounded cream/peach matte clay thruster cloud spheres!
     const geo = this.sculptLumpyGeometry(new THREE.IcosahedronGeometry(1, 1), 0.14, 19);
@@ -2761,30 +2417,6 @@ export class GameRenderer3D {
     this.ghostGroup.add(mesh, ring);
     this.ghostGroup.visible = false;
     return { mesh, mat, ring, ringMat };
-  }
-
-  private createParticleSystem() {
-    const positions = new Float32Array(MAX_PARTICLES * 3);
-    const colors = new Float32Array(MAX_PARTICLES * 3);
-    const geo = new THREE.BufferGeometry();
-    geo.setAttribute('position', new THREE.BufferAttribute(positions, 3));
-    geo.setAttribute('color', new THREE.BufferAttribute(colors, 3));
-    geo.setDrawRange(0, 0);
-
-    const mat = new THREE.PointsMaterial({
-      size: 16,
-      map: this.softDotTex,
-      vertexColors: true,
-      transparent: true,
-      opacity: 0.95,
-      blending: THREE.AdditiveBlending,
-      depthWrite: false,
-      sizeAttenuation: true,
-    });
-
-    const points = new THREE.Points(geo, mat);
-    points.frustumCulled = false;
-    return { points, geo, positions, colors };
   }
 
   private createClaySplatSystem() {
@@ -3091,11 +2723,16 @@ export class GameRenderer3D {
       sv.halo.visible = true;
 
       const bob = Math.sin(decorTime * 4.2 + sv.phase) * 4.5;
-      sv.mesh.position.set(sv.baseX, sv.baseY, 10 + bob);
-      sv.mesh.rotation.z = decorTime * 2.1 + sv.phase;
-      sv.mesh.rotation.x = Math.sin(decorTime * 1.6 + sv.phase) * 0.35;
+      sv.mesh.position.set(s.pos.x, -s.pos.y, 12 + bob);
+      sv.mesh.rotation.z = decorTime * 1.35 + sv.phase;
+      sv.mesh.rotation.y = Math.sin(decorTime * 2.2 + sv.phase) * 0.45;
+      sv.mesh.rotation.x = Math.cos(decorTime * 1.8 + sv.phase) * 0.2;
 
-      const haloPulse = 0.92 + 0.16 * Math.sin(decorTime * 4.2 + sv.phase);
+      const starPulse = 1.0 + 0.08 * Math.sin(decorTime * 3.5 + sv.phase);
+      sv.mesh.scale.setScalar(starPulse);
+
+      sv.halo.position.set(s.pos.x, -s.pos.y, 1.0);
+      const haloPulse = 0.94 + 0.16 * Math.sin(decorTime * 4.2 + sv.phase);
       sv.halo.scale.set(haloPulse, haloPulse, 1);
     }
   }
@@ -3204,55 +2841,29 @@ export class GameRenderer3D {
     const shipScale = isOverclocking ? 1.18 : isSurging ? 1.12 : 1.0;
     this.droneShip.scale.set(shipScale, shipScale, shipScale);
 
-    if (this.isClayTheme()) {
-      const p = this.activeTheme.palette;
-      if (isSurging) {
-        this.droneClayBodyMat.color.set(p.droneSurge);
-        this.droneClayBodyMat.emissive.set(p.droneSurge);
-        this.droneClayBodyMat.emissiveIntensity = isOverclocking ? 0.55 : 0.42;
-        this.droneClayAccentMat.color.set('#ffd54f');
-        this.droneClayFlameMat.color.setHex(0xffffff);
-        this.droneAuraMat.color.set(p.droneSurge);
-        this.droneAuraMat.opacity = isOverclocking ? 0.34 : 0.24;
-        this.droneAuraMesh.scale.setScalar(isOverclocking ? 1.42 : 1.25);
-        this.droneLight.color.set(p.droneSurge);
-        this.droneLight.intensity = isOverclocking ? 500 : 420;
-      } else {
-        this.droneClayBodyMat.color.set(p.droneBody);
-        this.droneClayBodyMat.emissive.set(p.droneBody);
-        this.droneClayBodyMat.emissiveIntensity = 0.24;
-        this.droneClayAccentMat.color.set(p.droneAccent);
-        this.droneClayFlameMat.color.setHex(0xffe082);
-        this.droneAuraMat.color.set(p.droneBody);
-        this.droneAuraMat.opacity = 0.18;
-        this.droneAuraMesh.scale.setScalar(1.0);
-        this.droneLight.color.setHex(0xffe3a8);
-        this.droneLight.intensity = 350;
-      }
-    } else if (isSurging) {
-      this.droneHullMat.color.setHex(0xfff4cc);
-      this.droneHullMat.emissive.setHex(0xffd166);
-      this.droneHullMat.emissiveIntensity = isOverclocking ? 1.25 : 0.95;
-      this.droneWingMat.emissive.setHex(0xff3cac);
-      this.droneWingMat.emissiveIntensity = 1.05;
-      this.droneCoreMat.color.setHex(0xffd166);
-      this.droneAuraMat.color.setHex(0xffd166);
-      this.droneAuraMat.opacity = isOverclocking ? 0.42 : 0.32;
-      this.droneAuraMesh.scale.setScalar(isOverclocking ? 1.45 : 1.28);
-      this.droneLight.color.setHex(0xffd166);
-      this.droneLight.intensity = isOverclocking ? 520 : 440;
+    const p = this.activeTheme.palette;
+    if (isSurging) {
+      this.droneClayBodyMat.color.set(p.droneSurge);
+      this.droneClayBodyMat.emissive.set(p.droneSurge);
+      this.droneClayBodyMat.emissiveIntensity = isOverclocking ? 0.55 : 0.42;
+      this.droneClayAccentMat.color.set('#ffd54f');
+      this.droneClayFlameMat.color.setHex(0xffffff);
+      this.droneAuraMat.color.set(p.droneSurge);
+      this.droneAuraMat.opacity = isOverclocking ? 0.34 : 0.24;
+      this.droneAuraMesh.scale.setScalar(isOverclocking ? 1.42 : 1.25);
+      this.droneLight.color.set(p.droneSurge);
+      this.droneLight.intensity = isOverclocking ? 500 : 420;
     } else {
-      this.droneHullMat.color.setHex(0xf0f9ff);
-      this.droneHullMat.emissive.setHex(0x38e8ff);
-      this.droneHullMat.emissiveIntensity = 0.45;
-      this.droneWingMat.emissive.setHex(0x22c8ff);
-      this.droneWingMat.emissiveIntensity = 0.65;
-      this.droneCoreMat.color.setHex(0x7ef2ff);
-      this.droneAuraMat.color.setHex(0x38e8ff);
-      this.droneAuraMat.opacity = 0.24;
+      this.droneClayBodyMat.color.set(p.droneBody);
+      this.droneClayBodyMat.emissive.set(p.droneBody);
+      this.droneClayBodyMat.emissiveIntensity = 0.24;
+      this.droneClayAccentMat.color.set(p.droneAccent);
+      this.droneClayFlameMat.color.setHex(0xffe082);
+      this.droneAuraMat.color.set(p.droneBody);
+      this.droneAuraMat.opacity = 0.18;
       this.droneAuraMesh.scale.setScalar(1.0);
-      this.droneLight.color.setHex(0x38e8ff);
-      this.droneLight.intensity = 340;
+      this.droneLight.color.setHex(0xffe3a8);
+      this.droneLight.intensity = 350;
     }
 
     this.droneGroundRing.position.z = -hoverZ + 0.6;
@@ -3424,91 +3035,37 @@ export class GameRenderer3D {
 
   private updateTrail(sim: GameSimulation): void {
     const trail = sim.drone.trail;
-
-    if (this.isClayTheme()) {
-      // Puffy rounded cream/peach clay cloud-balls trailing the yellow clay spacecraft!
-      const p = this.activeTheme.palette;
-      const total = trail.length;
-      if (total < 2) {
-        this.clayTrailInst.count = 0;
-        return;
-      }
-
-      const step = Math.max(1, Math.floor(total / MAX_CLAY_TRAIL_PUFFS));
-      let count = 0;
-      for (let i = 0; i < total && count < MAX_CLAY_TRAIL_PUFFS; i += step) {
-        const pt = trail[i];
-        const lifeRatio = Math.max(0, 1 - pt.age / 0.32);
-        if (lifeRatio <= 0.04) continue;
-        const r = (pt.surge ? 10.5 : 7.8) * lifeRatio + 1.5;
-        this.tmpDummy.position.set(pt.x, -pt.y, 7 + lifeRatio * 3);
-        this.tmpDummy.rotation.set(i * 0.7, i * 0.9, sim.simTime * 0.5 + i);
-        this.tmpDummy.scale.set(r, r, r * 0.85);
-        this.tmpDummy.updateMatrix();
-        this.clayTrailInst.setMatrixAt(count, this.tmpDummy.matrix);
-        this.tmpColor.set(pt.surge ? p.droneTrailSurge : p.droneTrail);
-        this.clayTrailInst.setColorAt(count, this.tmpColor);
-        count++;
-      }
-
-      this.clayTrailInst.count = count;
-      this.clayTrailInst.instanceMatrix.needsUpdate = true;
-      if (this.clayTrailInst.instanceColor) this.clayTrailInst.instanceColor.needsUpdate = true;
+    const p = this.activeTheme.palette;
+    const total = trail.length;
+    if (total < 2) {
+      this.clayTrailInst.count = 0;
       return;
     }
 
-    const count = Math.min(trail.length, MAX_TRAIL_VERTS);
-    if (count < 2) {
-      this.trailGeo.setDrawRange(0, 0);
-      return;
-    }
-
-    const startIdx = trail.length - count;
-    for (let i = 0; i < count; i++) {
-      const pt = trail[startIdx + i];
-      const prev = trail[startIdx + Math.max(0, i - 1)];
-      const next = trail[startIdx + Math.min(count - 1, i + 1)];
-
-      const tx = next.x - prev.x;
-      const ty = -(next.y - prev.y);
-      const tLen = Math.hypot(tx, ty) || 1;
-      const nx = -ty / tLen;
-      const ny = tx / tLen;
-
+    const step = Math.max(1, Math.floor(total / MAX_CLAY_TRAIL_PUFFS));
+    let count = 0;
+    for (let i = 0; i < total && count < MAX_CLAY_TRAIL_PUFFS; i += step) {
+      const pt = trail[i];
       const lifeRatio = Math.max(0, 1 - pt.age / 0.32);
-      const halfW = lifeRatio * (pt.surge ? 9.5 : 6.0);
-      const z = 7.5 + lifeRatio * 2.5;
-
-      const v0 = i * 2;
-      const v1 = v0 + 1;
-      this.trailPositions[v0 * 3] = pt.x - nx * halfW;
-      this.trailPositions[v0 * 3 + 1] = -pt.y - ny * halfW;
-      this.trailPositions[v0 * 3 + 2] = z;
-
-      this.trailPositions[v1 * 3] = pt.x + nx * halfW;
-      this.trailPositions[v1 * 3 + 1] = -pt.y + ny * halfW;
-      this.trailPositions[v1 * 3 + 2] = z;
-
-      const r = pt.surge ? 1.0 * lifeRatio : 0.22 * lifeRatio;
-      const g = pt.surge ? 0.82 * lifeRatio : 0.91 * lifeRatio;
-      const b = pt.surge ? 0.38 * lifeRatio : 1.0 * lifeRatio;
-
-      this.trailColors[v0 * 3] = r;
-      this.trailColors[v0 * 3 + 1] = g;
-      this.trailColors[v0 * 3 + 2] = b;
-      this.trailColors[v1 * 3] = r;
-      this.trailColors[v1 * 3 + 1] = g;
-      this.trailColors[v1 * 3 + 2] = b;
+      if (lifeRatio <= 0.04) continue;
+      const r = (pt.surge ? 10.5 : 7.8) * lifeRatio + 1.5;
+      this.tmpDummy.position.set(pt.x, -pt.y, 7 + lifeRatio * 3);
+      this.tmpDummy.rotation.set(i * 0.7, i * 0.9, sim.simTime * 0.5 + i);
+      this.tmpDummy.scale.set(r, r, r * 0.85);
+      this.tmpDummy.updateMatrix();
+      this.clayTrailInst.setMatrixAt(count, this.tmpDummy.matrix);
+      this.tmpColor.set(pt.surge ? p.droneTrailSurge : p.droneTrail);
+      this.clayTrailInst.setColorAt(count, this.tmpColor);
+      count++;
     }
 
-    (this.trailGeo.getAttribute('position') as THREE.BufferAttribute).needsUpdate = true;
-    (this.trailGeo.getAttribute('color') as THREE.BufferAttribute).needsUpdate = true;
-    this.trailGeo.setDrawRange(0, (count - 1) * 6);
+    this.clayTrailInst.count = count;
+    this.clayTrailInst.instanceMatrix.needsUpdate = true;
+    if (this.clayTrailInst.instanceColor) this.clayTrailInst.instanceColor.needsUpdate = true;
   }
 
   private updateRings(sim: GameSimulation): void {
     const active = Math.min(sim.rings.length, MAX_RINGS);
-    const isClay = this.isClayTheme();
     for (let i = 0; i < MAX_RINGS; i++) {
       const slot = this.ringPool[i];
       if (i < active) {
@@ -3518,8 +3075,8 @@ export class GameRenderer3D {
         slot.mesh.position.set(r.x, -r.y, 7 + (1 - alpha) * 10);
         const radius = Math.max(1, r.radius);
         slot.mesh.scale.set(radius, radius, 1);
-        slot.mat.color.set(isClay && r.color === '#ff3cac' ? this.activeTheme.palette.explosionAccent : r.color);
-        slot.mat.opacity = alpha * (isClay ? 0.68 : 0.85);
+        slot.mat.color.set(r.color === '#ff3cac' ? this.activeTheme.palette.explosionAccent : r.color);
+        slot.mat.opacity = alpha * 0.68;
       } else {
         slot.mesh.visible = false;
       }
@@ -3527,53 +3084,30 @@ export class GameRenderer3D {
   }
 
   private updateParticles(sim: GameSimulation): void {
-    if (this.isClayTheme()) {
-      // Blobby coral-orange & warm plasticine clay splat-chunks bursting in 3D!
-      const count = Math.min(sim.particles.length, MAX_CLAY_SPLATS);
-      const explosionCol = new THREE.Color(this.activeTheme.palette.explosionAccent);
+    // Blobby coral-orange & warm plasticine clay splat-chunks bursting in 3D!
+    const count = Math.min(sim.particles.length, MAX_CLAY_SPLATS);
+    const explosionCol = new THREE.Color(this.activeTheme.palette.explosionAccent);
 
-      for (let i = 0; i < count; i++) {
-        const pt = sim.particles[i];
-        const alpha = Math.max(0, pt.life / pt.maxLife);
-        const liftZ = 9 + Math.sin((1 - alpha) * Math.PI) * 26;
-        const blobR = (pt.size * 1.45 + 1.8) * Math.sqrt(alpha);
-
-        this.tmpDummy.position.set(pt.x, -pt.y, liftZ);
-        this.tmpDummy.rotation.set(i * 1.3 + sim.simTime * 4, i * 0.9, i * 0.5);
-        this.tmpDummy.scale.set(blobR * 1.15, blobR * 0.92, blobR * 0.88);
-        this.tmpDummy.updateMatrix();
-        this.claySplatInst.setMatrixAt(i, this.tmpDummy.matrix);
-
-        // Warm clay tint toward iconic Platypus coral-orange explosions
-        this.tmpColor.set(pt.color).lerp(explosionCol, 0.38);
-        this.claySplatInst.setColorAt(i, this.tmpColor);
-      }
-
-      this.claySplatInst.count = count;
-      this.claySplatInst.instanceMatrix.needsUpdate = true;
-      if (this.claySplatInst.instanceColor) this.claySplatInst.instanceColor.needsUpdate = true;
-      return;
-    }
-
-    const count = Math.min(sim.particles.length, MAX_PARTICLES);
     for (let i = 0; i < count; i++) {
       const pt = sim.particles[i];
       const alpha = Math.max(0, pt.life / pt.maxLife);
-      const liftZ = 8 + Math.sin((1 - alpha) * Math.PI) * 22;
+      const liftZ = 9 + Math.sin((1 - alpha) * Math.PI) * 26;
+      const blobR = (pt.size * 1.45 + 1.8) * Math.sqrt(alpha);
 
-      this.particlePositions[i * 3] = pt.x;
-      this.particlePositions[i * 3 + 1] = -pt.y;
-      this.particlePositions[i * 3 + 2] = liftZ;
+      this.tmpDummy.position.set(pt.x, -pt.y, liftZ);
+      this.tmpDummy.rotation.set(i * 1.3 + sim.simTime * 4, i * 0.9, i * 0.5);
+      this.tmpDummy.scale.set(blobR * 1.15, blobR * 0.92, blobR * 0.88);
+      this.tmpDummy.updateMatrix();
+      this.claySplatInst.setMatrixAt(i, this.tmpDummy.matrix);
 
-      this.tmpColor.set(pt.color);
-      this.particleColors[i * 3] = this.tmpColor.r * alpha;
-      this.particleColors[i * 3 + 1] = this.tmpColor.g * alpha;
-      this.particleColors[i * 3 + 2] = this.tmpColor.b * alpha;
+      // Warm clay tint toward coral-orange explosions
+      this.tmpColor.set(pt.color).lerp(explosionCol, 0.38);
+      this.claySplatInst.setColorAt(i, this.tmpColor);
     }
 
-    (this.particleGeo.getAttribute('position') as THREE.BufferAttribute).needsUpdate = true;
-    (this.particleGeo.getAttribute('color') as THREE.BufferAttribute).needsUpdate = true;
-    this.particleGeo.setDrawRange(0, count);
+    this.claySplatInst.count = count;
+    this.claySplatInst.instanceMatrix.needsUpdate = true;
+    if (this.claySplatInst.instanceColor) this.claySplatInst.instanceColor.needsUpdate = true;
   }
 
   // =========================================================================

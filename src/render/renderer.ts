@@ -2,7 +2,6 @@ import type { GameSimulation } from '../core/simulation';
 import type { Hub, MagRail, ThemeId, WallSegment } from '../core/types';
 import { dist, len, normalize, sub, type Vec2 } from '../core/math';
 import { DEFAULT_THEME_ID, getTheme, type VisualThemeSpec } from '../themes/themes';
-import { TOY_ARENAS } from '../levels/arenas';
 import { AssetLoader, type BackdropKey, type SpriteKey } from './assetLoader';
 
 interface StarDot {
@@ -150,12 +149,7 @@ export class GameRenderer {
 
   private drawBackdrop(sim: GameSimulation, theme: VisualThemeSpec): void {
     const isClay = theme.materialStyle === 'clay';
-    const usePrimary = sim.arena.id === TOY_ARENAS[0]?.id;
-    const desiredKey = usePrimary ? theme.backdropKey : theme.altBackdropKey;
-    const backdropKey: BackdropKey =
-      desiredKey === 'clay-diorama-1' || desiredKey === 'arena-nebula-1' || desiredKey === 'arena-nebula-2'
-        ? desiredKey
-        : 'clay-diorama-1';
+    const backdropKey: BackdropKey = 'clay-diorama-1';
     const img = this.assets.getBackdrop(backdropKey);
     if (!img) return;
 
