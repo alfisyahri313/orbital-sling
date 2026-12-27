@@ -1,0 +1,270 @@
+import { describe, expect, it, vi } from 'vitest';
+import { len } from './math';
+import { FIXED_DT, GameSimulation } from './simulation';
+import type { ArenaDefinition, InputState } from './types';
+
+function makeInput(overrides: Partial<InputState> = {}): InputState {
+  return {
+    primaryHeld: false,
+    secondaryHeld: false,
+    secondaryJustPressed: false,
+    mouseWorld: { x: 0, y: 0 },
+    hasMouseMoved: false,
+    ...overrides,
+  };
+}
+
+function makeArena(partial: Partial<ArenaDefinition> = {}): ArenaDefinition {
+  return {
+    id: 'test-arena',
+    name: 'Test Arena',
+    subtitle: 'Unit test arena',
+    bounds: { minX: -1000, minY: -1000, maxX: 1000, maxY: 1000 },
+    spawn: { x: 0, y: 0 },
+    spawnAngle: 0,
+    parTimeSec: 20,
+    hubs: [],
+    walls: [],
+    bumpers: [],
+    magRails: [],
+    boostRings: [],
+    prisms: [],
+    shards: [{ id: 'far_shard', pos: { x: 800, y: 800 }, color: '#38e8ff', value: 25 }],
+    guides: [],
+    ...partial,
+  };
+}
+
+function stepFrames(sim: GameSimulation, count: number, input: InputState): void {
+  for (let i = 0; i < count; i++) {
+    sim.step(FIXED_DT, input);
+    input.secondaryJustPressed = false;
+  }
+}
+
+describe('GameSimulation', () => {
+  it('is deterministic across identical runs with identical inputs', () => {
+    const arena = makeArena({
+      hubs: [{ id: 'h1', pos: { x: 240, y: 120 }, radius: 24, latchRadius: 340, type: 'standard' }],
+      shards: [
+        { id: 's1', pos: { x: 180, y: 0 }, color: '#38e8ff', value: 25 },
+        { id: 's2', pos: { x: 800, y: 800 }, color: '#ffd166', value: 25 },
+      ],
+    });
+
+    const run = () => {
+      const sim = new GameSimulation(arena);
+      stepFrames(sim, 1, makeInput({ primaryHeld: true }));
+      stepFrames(sim, 30, makeInput({ primaryHeld: false }));
+      stepFrames(sim, 45, makeInput({ primaryHeld: true, secondaryHeld: true }));
+      stepFrames(sim, 30, makeInput({ primaryHeld: false }));
+      return {
+        pos: { ...sim.drone.pos },
+        vel: { ...sim.drone.vel },
+        score: sim.score,
+        elapsed: sim.elapsedSec,
+      };
+    };
+
+    expect(run()).toEqual(run());
+  });
+
+  it('launches from ready to playing with launchSpeed along launchAimAngle', () => {
+    const onRelease = vi.fn();
+    const sim = new GameSimulation(makeArena({ spawnAngle: Math.PI / 3 }), { onRelease });
+    expect(sim.status).toBe('ready');
+
+    sim.step(FIXED_DT, makeInput({ primaryHeld: true }));
+    expect(sim.status).toBe('playing');
+    expect(onRelease).toHaveBeenCalledTimes(1);
+    expect(len(sim.drone.vel)).toBeCloseTo(sim.tuning.launchSpeed, 0);
+    expect(Math.atan2(sim.drone.vel.y, sim.drone.vel.x)).toBeCloseTo(Math.PI / 3, 2);
+  });
+
+  it('latches to a hub, caps angular speed, reels in, and triggers apex boost on release', () => {
+    const onLatch = vi.fn();
+    const onRelease = vi.fn();
+    const sim = new GameSimulation(
+      makeArena({
+        hubs: [{ id: 'h1', pos: { x: 0, y: -140 }, radius: 24, latchRadius: 340, type: 'standard' }],
+      }),
+      { onLatch, onRelease }
+    );
+
+    // Launch
+    sim.step(FIXED_DT, makeInput({ primaryHeld: true }));
+    // Release briefly so we can re-press to latch onto h1
+    sim.step(FIXED_DT, makeInput({ primaryHeld: false }));
+    // Latch and reel in
+    sim.step(FIXED_DT, makeInput({ primaryHeld: true, secondaryHeld: true }));
+    expect(sim.drone.tether).not.toBeNull();
+    expect(onLatch).toHaveBeenCalledWith('standard');
+
+    const initialRadius = sim.drone.tether!.radius;
+    const initialSpeed = sim.drone.tether!.storedSpeed;
+
+    // Step 1 second while reeling in
+    let maxObservedOmega = 0;
+    let prevAngle = sim.drone.tether!.angle;
+    for (let i = 0; i < 120; i++) {
+      sim.step(FIXED_DT, makeInput({ primaryHeld: true, secondaryHeld: true }));
+      if (!sim.drone.tether) break;
+      const dAngle = Math.abs(sim.drone.tether.angle - prevAngle);
+      prevAngle = sim.drone.tether.angle;
+      maxObservedOmega = Math.max(maxObservedOmega, dAngle / FIXED_DT);
+    }
+
+    expect(sim.drone.tether).not.toBeNull();
+    expect(sim.drone.tether!.radius).toBeLessThan(initialRadius);
+    expect(sim.drone.tether!.storedSpeed).toBeGreaterThan(initialSpeed);
+    expect(sim.drone.tether!.apexReady).toBe(true);
+    expect(maxObservedOmega).toBeLessThanOrEqual(sim.tuning.maxAngularSpeed * 1.18 + 0.05);
+
+    // Release for apex surge
+    const speedBeforeRelease = sim.drone.tether!.storedSpeed;
+    sim.step(FIXED_DT, makeInput({ primaryHeld: false }));
+    expect(sim.drone.tether).toBeNull();
+    expect(onRelease).toHaveBeenLastCalledWith(true, expect.any(Number));
+    expect(len(sim.drone.vel)).toBeGreaterThanOrEqual(speedBeforeRelease);
+    expect(sim.drone.surgeTimer).toBeGreaterThan(0);
+  });
+
+  it('discharges capacitor hub after a full orbit', () => {
+    const onCapacitorBurst = vi.fn();
+    const sim = new GameSimulation(
+      makeArena({
+        hubs: [{ id: 'cap', pos: { x: 0, y: -110 }, radius: 24, latchRadius: 340, type: 'capacitor' }],
+      }),
+      { onCapacitorBurst }
+    );
+
+    sim.step(FIXED_DT, makeInput({ primaryHeld: true }));
+    sim.step(FIXED_DT, makeInput({ primaryHeld: false }));
+    stepFrames(sim, 260, makeInput({ primaryHeld: true, secondaryHeld: true }));
+
+    expect(onCapacitorBurst).toHaveBeenCalled();
+    expect(sim.score).toBeGreaterThanOrEqual(150);
+    expect(sim.drone.surgeTimer).toBeGreaterThan(0);
+  });
+
+  it('rides a mag-rail, overclocks on secondaryHeld, and tether-snaps off on primary press', () => {
+    const onRailStart = vi.fn();
+    const onRailLaunch = vi.fn();
+    const sim = new GameSimulation(
+      makeArena({
+        magRails: [
+          {
+            id: 'r1',
+            points: [
+              { x: 40, y: 0 },
+              { x: 600, y: 0 },
+            ],
+            boostSpeed: 900,
+            width: 28,
+          },
+        ],
+        hubs: [{ id: 'snapHub', pos: { x: 300, y: -160 }, radius: 22, latchRadius: 340, type: 'standard' }],
+      }),
+      { onRailStart, onRailLaunch }
+    );
+
+    // Launch into the rail
+    sim.step(FIXED_DT, makeInput({ primaryHeld: true }));
+    stepFrames(sim, 20, makeInput({ primaryHeld: false, secondaryHeld: true }));
+    expect(sim.drone.railRide).not.toBeNull();
+    expect(sim.drone.railRide!.overclocked).toBe(true);
+    expect(onRailStart).toHaveBeenCalledTimes(1);
+
+    // Tether-snap off the rail onto snapHub
+    sim.step(FIXED_DT, makeInput({ primaryHeld: true }));
+    expect(sim.drone.railRide).toBeNull();
+    expect(sim.drone.tether?.hubId).toBe('snapHub');
+  });
+
+  it('triggers boost ring speed kick and cooldown', () => {
+    const onBoostRing = vi.fn();
+    const sim = new GameSimulation(
+      makeArena({
+        boostRings: [{ id: 'br1', pos: { x: 80, y: 0 }, angle: 0, radius: 40, boostSpeed: 1180 }],
+      }),
+      { onBoostRing }
+    );
+
+    sim.step(FIXED_DT, makeInput({ primaryHeld: true }));
+    stepFrames(sim, 30, makeInput({ primaryHeld: false }));
+    expect(onBoostRing).toHaveBeenCalledTimes(1);
+    expect(sim.score).toBeGreaterThanOrEqual(100);
+    expect(sim.boostRings[0].cooldown).toBeGreaterThan(0);
+    expect(len(sim.drone.vel)).toBeGreaterThanOrEqual(1000);
+  });
+
+  it('slices a prism with the tether beam and awards bonus points', () => {
+    const onPrismShatter = vi.fn();
+    const sim = new GameSimulation(
+      makeArena({
+        hubs: [{ id: 'h1', pos: { x: 0, y: -200 }, radius: 24, latchRadius: 340, type: 'standard' }],
+        prisms: [{ id: 'p1', pos: { x: 0, y: -100 }, radius: 20 }],
+      }),
+      { onPrismShatter }
+    );
+
+    sim.step(FIXED_DT, makeInput({ primaryHeld: true }));
+    sim.step(FIXED_DT, makeInput({ primaryHeld: false }));
+    sim.step(FIXED_DT, makeInput({ primaryHeld: true }));
+    stepFrames(sim, 10, makeInput({ primaryHeld: true }));
+
+    expect(sim.prisms[0].destroyed).toBe(true);
+    expect(onPrismShatter).toHaveBeenCalledWith(true);
+    expect(sim.score).toBeGreaterThanOrEqual(200);
+  });
+
+  it('applies hazard wall damage with invulnerability frames and triggers death on zero shield', () => {
+    const onDeath = vi.fn();
+    const sim = new GameSimulation(
+      makeArena({
+        walls: [
+          { a: { x: 40, y: -200 }, b: { x: 40, y: 200 }, kind: 'hazard' },
+          { a: { x: -40, y: -200 }, b: { x: -40, y: 200 }, kind: 'hazard' },
+        ],
+      }),
+      { onDeath }
+    );
+
+    sim.step(FIXED_DT, makeInput({ primaryHeld: true }));
+    stepFrames(sim, 20, makeInput({ primaryHeld: false }));
+
+    expect(sim.drone.shield).toBe(50);
+    expect(sim.damageTaken).toBe(50);
+    expect(sim.drone.invulnTimer).toBeGreaterThan(0);
+
+    // Wait out invulnerability and hit hazard walls again
+    stepFrames(sim, 140, makeInput({ primaryHeld: false }));
+    expect(sim.drone.shield).toBe(0);
+    expect(sim.status).toBe('respawning');
+    expect(onDeath).toHaveBeenCalledTimes(1);
+  });
+
+  it('collects final shard, transitions to cleared, and records/interpolates ghost replay', () => {
+    const onClear = vi.fn();
+    const sim = new GameSimulation(
+      makeArena({
+        shards: [{ id: 'only', pos: { x: 60, y: 0 }, color: '#38e8ff', value: 25 }],
+      }),
+      { onClear }
+    );
+
+    sim.setActiveGhost([
+      { t: 0, x: 0, y: 0, angle: 0, surge: false },
+      { t: 1, x: 400, y: 0, angle: 0, surge: true },
+    ]);
+
+    sim.step(FIXED_DT, makeInput({ primaryHeld: true }));
+    expect(sim.getGhostPose()).not.toBeNull();
+
+    stepFrames(sim, 40, makeInput({ primaryHeld: false }));
+    expect(sim.status).toBe('cleared');
+    expect(onClear).toHaveBeenCalledTimes(1);
+    expect(sim.recordedGhost.length).toBeGreaterThanOrEqual(2);
+    expect(sim.getGhostPose()).toBeNull();
+  });
+});

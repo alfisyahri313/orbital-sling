@@ -50,6 +50,8 @@
           <button id="btn-theme" class="icon-btn theme-btn" title="Switch Visual Theme (C)">🎨 Clay</button>
           <button id="btn-editor" class="icon-btn editor-btn" title="Open Map Level Designer (E)">✎ Map Editor</button>
           <button id="btn-view" class="icon-btn active-toggle" title="Toggle 2.5D / 2D View (V)">◈ 2.5D</button>
+          <button id="btn-ghost" class="icon-btn active-toggle" title="Toggle Personal-Best Ghost (G)">👻 Ghost</button>
+          <button id="btn-hints" class="icon-btn active-toggle" title="Toggle Contextual Hints (H)">? Hints</button>
           <button id="btn-reset" class="icon-btn" title="Restart Arena (R)">↻ Reset</button>
           <button id="btn-tuning" class="icon-btn" title="Live Physics Tuning (T)">⚙ Tune</button>
           <button id="btn-bgm" class="icon-btn active-toggle" title="Toggle Synthwave BGM (B)">♪ BGM</button>
@@ -73,6 +75,7 @@
           <p id="ready-arena-subtitle" class="ready-subtitle">
             Grand Figure-8 clay roller-coaster — ride rails, slice prisms, and whip the loops
           </p>
+          <div id="ready-best" class="ready-best hidden"></div>
           <div class="ready-cta">AIM WITH MOUSE — CLICK OR PRESS SPACE TO LAUNCH</div>
         </div>
       </section>
@@ -80,6 +83,7 @@
       <!-- Bottom Objective & Controls Strip -->
       <footer class="hud-bottom">
         <div id="hud-combo" class="combo-banner hidden">LINE COMBO 0</div>
+        <div id="hud-hint" class="hud-hint hidden" role="status" aria-live="polite"></div>
         <div id="hud-objective" class="objective-text">0 shards remaining</div>
         <div class="controls-hint">
           <span><kbd>LMB</kbd> / <kbd>Space</kbd> Tether &amp; Rail-Snap</span>
@@ -87,6 +91,8 @@
           <span><kbd>C</kbd> Theme</span>
           <span><kbd>E</kbd> Map Editor</span>
           <span><kbd>V</kbd> 2.5D/2D</span>
+          <span><kbd>G</kbd> Ghost</span>
+          <span><kbd>H</kbd> Hints</span>
           <span><kbd>B</kbd> BGM</span>
           <span><kbd>M</kbd> Mute</span>
           <span><kbd>R</kbd> Reset</span>
@@ -103,7 +109,7 @@
         ⚡ REEL / PULSE
       </button>
 
-      <!-- Phase 1 Live Physics Tuning Panel -->
+      <!-- Live Physics Tuning Panel -->
       <aside id="tuning-panel" class="tuning-panel hidden" aria-label="Physics Tuning">
         <div class="tuning-header">
           <h3>PHYSICS TUNING (TOY LAB)</h3>
@@ -118,10 +124,11 @@
       <!-- Stage Clear / Intro Toast -->
       <div id="stage-banner" class="stage-banner hidden">
         <div id="banner-title" class="banner-title">ARENA CLEARED</div>
+        <div id="banner-stars" class="banner-stars"></div>
         <div id="banner-stats" class="banner-stats"></div>
         <div class="banner-actions">
           <button id="btn-banner-retry" class="primary-btn">Replay (R)</button>
-          <button id="btn-banner-next" class="secondary-btn">Next Test Arena →</button>
+          <button id="btn-banner-next" class="secondary-btn">Next Arena →</button>
         </div>
       </div>
     </div>

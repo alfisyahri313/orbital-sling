@@ -2,17 +2,20 @@
   "name": "orbital-sling",
   "version": "0.1.0",
   "private": true,
-  "description": "ORBITAL SLING - Phase 1 Kinetic Toy Prototype (Modernized StarDrone-inspired orbital slingshot arcade game)",
+  "description": "ORBITAL SLING — 2.5D Clay Cosmos & Neon Cyber orbital slingshot arcade game with Map Editor, Ghost Replays & Progression",
   "type": "module",
   "scripts": {
     "dev": "vite",
     "build": "tsc --noEmit && vite build",
     "preview": "vite preview",
-    "typecheck": "tsc --noEmit"
+    "typecheck": "tsc --noEmit",
+    "test": "vitest run",
+    "test:watch": "vitest"
   },
   "devDependencies": {
     "typescript": "^5.7.3",
-    "vite": "^6.1.0"
+    "vite": "^6.1.0",
+    "vitest": "^5.1.2"
   },
   "dependencies": {
     "@types/three": "^0.188.0",

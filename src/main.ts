@@ -3,6 +3,12 @@ import { ReactiveMusicEngine } from './audio/music';
 import { SynthAudio } from './audio/synth';
 import { len } from './core/math';
 import { FIXED_DT, GameSimulation } from './core/simulation';
+import {
+  getArenaProgress,
+  getCampaignSummary,
+  recordArenaClear,
+  type ArenaProgress,
+} from './core/progression';
 import { DEFAULT_TUNING, type ArenaDefinition, type InputState, type ThemeId, type TuningConfig } from './core/types';
 import { LevelEditor } from './editor/editor';
 import { deleteCustomArena, isBuiltInArenaId, loadCustomArenas } from './editor/storage';
@@ -11,6 +17,8 @@ import { AssetLoader } from './render/assetLoader';
 import { GameRenderer } from './render/renderer';
 import { GameRenderer3D } from './render/renderer3d';
 import { DEFAULT_THEME_ID, getNextThemeId, getTheme, THEME_LIST } from './themes/themes';
+
+const HINTS_STORAGE_KEY = 'orbital-sling-hints-v1';
 
 const canvas3d = document.getElementById('game-canvas-3d') as HTMLCanvasElement;
 const canvas = document.getElementById('game-canvas') as HTMLCanvasElement;
@@ -21,17 +29,21 @@ const shieldBar = document.getElementById('hud-shield-bar') as HTMLElement;
 const pulseBar = document.getElementById('hud-pulse-bar') as HTMLElement;
 const timerEl = document.getElementById('hud-timer-val')!;
 const comboEl = document.getElementById('hud-combo')!;
+const hintEl = document.getElementById('hud-hint')!;
 const objectiveEl = document.getElementById('hud-objective')!;
 
 const readyCard = document.getElementById('ready-card')!;
 const readyCardArt = document.getElementById('ready-card-art') as HTMLImageElement;
 const readyArenaTitle = document.getElementById('ready-arena-title')!;
 const readyArenaSubtitle = document.getElementById('ready-arena-subtitle')!;
+const readyBestEl = document.getElementById('ready-best')!;
 
 const roomTabsContainer = document.getElementById('room-tabs')!;
 const btnTheme = document.getElementById('btn-theme') as HTMLButtonElement;
 const btnEditor = document.getElementById('btn-editor') as HTMLButtonElement;
 const btnView = document.getElementById('btn-view') as HTMLButtonElement;
+const btnGhost = document.getElementById('btn-ghost') as HTMLButtonElement;
+const btnHints = document.getElementById('btn-hints') as HTMLButtonElement;
 const btnReset = document.getElementById('btn-reset')!;
 const btnTuning = document.getElementById('btn-tuning')!;
 const btnBgm = document.getElementById('btn-bgm')!;
@@ -44,6 +56,7 @@ const btnTuningReset = document.getElementById('btn-tuning-reset')!;
 
 const stageBanner = document.getElementById('stage-banner')!;
 const bannerTitle = document.getElementById('banner-title')!;
+const bannerStars = document.getElementById('banner-stars')!;
 const bannerStats = document.getElementById('banner-stats')!;
 const btnBannerRetry = document.getElementById('btn-banner-retry')!;
 const btnBannerNext = document.getElementById('btn-banner-next')!;
@@ -54,6 +67,17 @@ void assets.preloadAll();
 const audio = new SynthAudio();
 const music = new ReactiveMusicEngine();
 let bgmMuted = false;
+
+function loadHintsPref(): boolean {
+  try {
+    const saved = window.localStorage.getItem(HINTS_STORAGE_KEY);
+    return saved === null ? true : saved === '1';
+  } catch {
+    return true;
+  }
+}
+
+let hintsEnabled = loadHintsPref();
 
 interface ActiveRenderer {
   resize(): void;
@@ -176,9 +200,71 @@ let secondaryTouchPointerId: number | null = null;
 let lastTime = performance.now();
 let accumulator = 0;
 
+function formatStars(stars: number): string {
+  const clamped = Math.max(0, Math.min(3, Math.round(stars)));
+  return `${'★'.repeat(clamped)}${'☆'.repeat(3 - clamped)}`;
+}
+
+function syncGhostButton(): void {
+  const hasGhost = Boolean(sim.activeGhost && sim.activeGhost.length > 0);
+  btnGhost.textContent = sim.showGhost ? '👻 Ghost' : '👻 Off';
+  btnGhost.classList.toggle('active-toggle', sim.showGhost);
+  btnGhost.title = hasGhost
+    ? `Personal-best ghost ${sim.showGhost ? 'enabled' : 'hidden'} (G)`
+    : 'No personal-best ghost recorded yet — clear this arena! (G)';
+}
+
+function toggleGhost(): void {
+  ensureAudioStarted();
+  sim.showGhost = !sim.showGhost;
+  syncGhostButton();
+  audio.playUiClick();
+}
+
+function syncHintsButton(): void {
+  btnHints.textContent = hintsEnabled ? '? Hints' : '? Off';
+  btnHints.classList.toggle('active-toggle', hintsEnabled);
+  btnHints.title = `Contextual hints ${hintsEnabled ? 'enabled' : 'hidden'} (H)`;
+}
+
+function toggleHints(): void {
+  ensureAudioStarted();
+  hintsEnabled = !hintsEnabled;
+  try {
+    window.localStorage.setItem(HINTS_STORAGE_KEY, hintsEnabled ? '1' : '0');
+  } catch {
+    // Ignore storage failures
+  }
+  syncHintsButton();
+  audio.playUiClick();
+}
+
+function applyArenaGhost(arenaId: string): ArenaProgress | null {
+  const prog = getArenaProgress(arenaId);
+  sim.setActiveGhost(prog?.bestGhost ?? null);
+  syncGhostButton();
+  return prog;
+}
+
 function updateReadyCardCopy(): void {
   readyArenaTitle.textContent = sim.arena.name.toUpperCase();
   readyArenaSubtitle.textContent = sim.arena.subtitle;
+  const prog = getArenaProgress(sim.arena.id);
+  const parts: string[] = [];
+  if (prog && prog.clears > 0) {
+    parts.push(`<span class="ready-stars">${formatStars(prog.bestStars)}</span>`);
+    parts.push(`BEST <strong>${formatTime(prog.bestTimeSec)}</strong>`);
+    parts.push(`PAR ${sim.arena.parTimeSec}s`);
+    parts.push(`SCORE <strong>${prog.bestScore.toLocaleString()}</strong>`);
+    if (prog.bestGhost && prog.bestGhost.length > 0) {
+      parts.push(`<span class="ready-ghost-tag">👻 Ghost Active</span>`);
+    }
+  } else {
+    parts.push(`PAR <strong>${sim.arena.parTimeSec}s</strong>`);
+    parts.push(`NO DAMAGE + PAR = <strong>★★★</strong>`);
+  }
+  readyBestEl.innerHTML = parts.join(' · ');
+  readyBestEl.classList.remove('hidden');
 }
 
 function getActiveThemeId(): ThemeId {
@@ -213,6 +299,7 @@ function renderArenaTabs(): void {
 
   all.forEach((arena, idx) => {
     const isCustom = !isBuiltInArenaId(arena.id);
+    const prog = !isCustom ? getArenaProgress(arena.id) : null;
     const btn = document.createElement('button');
     btn.type = 'button';
     btn.className = isCustom ? 'tab-btn custom-tab' : 'tab-btn';
@@ -247,6 +334,13 @@ function renderArenaTabs(): void {
         audio.playUiClick();
       });
       btn.append(badge, label, del);
+    } else if (prog && prog.clears > 0) {
+      const label = document.createElement('span');
+      label.textContent = arena.name;
+      const starSpan = document.createElement('span');
+      starSpan.className = 'tab-stars';
+      starSpan.textContent = formatStars(prog.bestStars);
+      btn.append(label, starSpan);
     } else {
       btn.textContent = arena.name;
     }
@@ -265,6 +359,7 @@ function selectArena(index: number): void {
   const all = getAllArenas();
   currentArenaIdx = ((index % all.length) + all.length) % all.length;
   sim.loadArena(all[currentArenaIdx]);
+  applyArenaGhost(sim.arena.id);
   stageBanner.classList.add('hidden');
   renderArenaTabs();
   updateReadyCardCopy();
@@ -289,6 +384,7 @@ const editor = new LevelEditor({
       currentArenaIdx = matchIdx;
     }
     sim.loadArena(arena);
+    applyArenaGhost(arena.id);
     stageBanner.classList.add('hidden');
     tuningPanel.classList.add('hidden');
     renderArenaTabs();
@@ -307,6 +403,7 @@ const editor = new LevelEditor({
     if (savedIdx >= 0) {
       currentArenaIdx = savedIdx;
       sim.loadArena(all[savedIdx]);
+      applyArenaGhost(sim.arena.id);
       updateReadyCardCopy();
       syncThemeUI();
     }
@@ -334,13 +431,38 @@ function openEditor(): void {
 }
 
 function showClearBanner(): void {
-  const parBeat = sim.elapsedSec <= sim.arena.parTimeSec;
+  const evalResult = recordArenaClear(sim.arena.id, {
+    score: sim.score,
+    timeSec: sim.elapsedSec,
+    parTimeSec: sim.arena.parTimeSec,
+    maxCombo: sim.maxCombo,
+    damageTaken: sim.damageTaken,
+    ghostSamples: sim.recordedGhost,
+  });
+
+  sim.setActiveGhost(evalResult.progress.bestGhost ?? null);
+  syncGhostButton();
+  renderArenaTabs();
+  updateReadyCardCopy();
+
+  const badges: string[] = [];
+  if (evalResult.isNewBestTime) badges.push('<span class="banner-badge best">NEW BEST TIME!</span>');
+  if (evalResult.isNewBestScore) badges.push('<span class="banner-badge score">NEW HIGH SCORE!</span>');
+
   bannerTitle.textContent = `${sim.arena.name.toUpperCase()} — CLEARED`;
-  bannerStats.innerHTML = [
+  bannerStars.innerHTML = `<span class="banner-star-glyphs">${formatStars(evalResult.stars)}</span> <span class="banner-grade grade-${evalResult.grade.toLowerCase()}">GRADE ${evalResult.grade}</span>${badges.length > 0 ? `<div class="banner-badges">${badges.join(' ')}</div>` : ''}`;
+
+  const builtInIds = TOY_ARENAS.map((a) => a.id);
+  const campaign = getCampaignSummary(builtInIds);
+  const lines = [
     `SCORE: <strong>${sim.score.toLocaleString()}</strong>`,
-    `TIME: <strong>${formatTime(sim.elapsedSec)}</strong> (Par ${sim.arena.parTimeSec}s ${parBeat ? '★' : ''})`,
-    `MAX COMBO: <strong>${sim.maxCombo}x</strong> · DAMAGE: <strong>${sim.damageTaken}</strong>`,
-  ].join('<br/>');
+    `TIME: <strong>${formatTime(sim.elapsedSec)}</strong> (Par ${sim.arena.parTimeSec}s ${evalResult.parBeat ? '✓' : '—'})`,
+    `MAX COMBO: <strong>${sim.maxCombo}x</strong> · DAMAGE: <strong>${sim.damageTaken}</strong> ${evalResult.noDamage ? '✓ FLAWLESS' : ''}`,
+  ];
+  if (campaign.allCleared) {
+    lines.push(`<span class="banner-campaign">CAMPAIGN COMPLETE · ${campaign.earnedStars}/${campaign.maxStars} ★</span>`);
+  }
+  bannerStats.innerHTML = lines.join('<br/>');
   stageBanner.classList.remove('hidden');
 }
 
@@ -471,6 +593,10 @@ window.addEventListener('keydown', (e) => {
     audio.playUiClick();
   } else if (e.code === 'KeyV') {
     toggleViewMode();
+  } else if (e.code === 'KeyG' && !e.ctrlKey && !e.metaKey && !e.altKey) {
+    toggleGhost();
+  } else if (e.code === 'KeyH' && !e.ctrlKey && !e.metaKey && !e.altKey) {
+    toggleHints();
   } else if (e.code === 'KeyB') {
     toggleBgm();
   } else if (e.code === 'KeyM') {
@@ -508,6 +634,9 @@ btnView.addEventListener('click', () => {
   toggleViewMode();
 });
 
+btnGhost.addEventListener('click', () => toggleGhost());
+btnHints.addEventListener('click', () => toggleHints());
+
 btnReset.addEventListener('click', () => {
   ensureAudioStarted();
   stageBanner.classList.add('hidden');
@@ -543,7 +672,7 @@ btnBannerNext.addEventListener('click', () => {
   audio.playUiClick();
 });
 
-// Phase 1 Live Physics Tuning Panel
+// Live Physics Tuning Panel
 interface TuneSliderSpec {
   key: keyof TuningConfig;
   label: string;
@@ -606,10 +735,41 @@ btnTuningReset.addEventListener('click', () => {
 });
 
 buildTuningUI();
+applyArenaGhost(sim.arena.id);
 renderArenaTabs();
 updateReadyCardCopy();
 syncThemeUI();
+syncHintsButton();
 syncAudioButtons();
+
+function getContextualHint(): string | null {
+  if (!hintsEnabled) return null;
+  if (sim.status === 'ready') {
+    return 'Aim your sightline and click / press Space to launch into the flow path.';
+  }
+  if (sim.status !== 'playing') return null;
+
+  if (sim.recoveryTarget && sim.recoveryTarget.urgency > 0.2) {
+    return `Off track — follow the beacon back to the ${sim.recoveryTarget.label}!`;
+  }
+  if (sim.drone.railRide) {
+    return sim.nearestHubId
+      ? 'Riding rail — hold Shift / RMB to Overclock, or tap LMB / Space to Tether-Snap!'
+      : 'Riding rail — hold Shift / RMB to Overclock for extra launch speed.';
+  }
+  if (sim.drone.tether) {
+    return sim.drone.tether.apexReady
+      ? 'APEX READY! Release LMB / Space to sling out with a speed surge.'
+      : 'Hold Shift / RMB to Reel-In faster — build the arc to unlock Apex Surge.';
+  }
+  if (sim.nearestHubId) {
+    return 'Hold LMB / Space to latch onto the nearby hub and orbit.';
+  }
+  if (sim.drone.pulseCooldown <= 0) {
+    return 'Tap Shift / RMB while free-flying for a Kinetic Pulse to vacuum nearby shards.';
+  }
+  return null;
+}
 
 function updateHUD(): void {
   scoreEl.textContent = sim.score.toLocaleString();
@@ -626,6 +786,14 @@ function updateHUD(): void {
     comboEl.classList.remove('hidden');
   } else {
     comboEl.classList.add('hidden');
+  }
+
+  const hint = getContextualHint();
+  if (hint) {
+    hintEl.textContent = hint;
+    hintEl.classList.remove('hidden');
+  } else {
+    hintEl.classList.add('hidden');
   }
 
   const left = sim.remainingShards();

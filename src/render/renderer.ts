@@ -134,6 +134,7 @@ export class GameRenderer {
     this.drawTether(sim, theme);
     this.drawRings(sim);
     this.drawTrail(sim, theme);
+    this.drawGhost(sim, theme);
     this.drawDrone(sim, theme);
     this.drawLastShardPointers(sim);
     this.drawRecoveryBeacon(sim, theme);
@@ -1194,6 +1195,56 @@ export class GameRenderer {
       ctx.lineTo(b.x, b.y);
       ctx.stroke();
     }
+    ctx.restore();
+  }
+
+  private drawGhost(sim: GameSimulation, theme: VisualThemeSpec): void {
+    const pose = sim.getGhostPose();
+    if (!pose) return;
+
+    const ctx = this.ctx;
+    const isClay = theme.materialStyle === 'clay';
+    const pulse = 0.5 + 0.5 * Math.sin(sim.simTime * 5.2);
+    const stroke = pose.surge
+      ? '#ffd166'
+      : isClay
+        ? '#ffe5a3'
+        : '#38e8ff';
+
+    ctx.save();
+    ctx.translate(pose.x, pose.y);
+    ctx.globalAlpha = 0.48 + pulse * 0.14;
+
+    // Subtle halo ring
+    ctx.beginPath();
+    ctx.arc(0, 0, 18 + pulse * 3, 0, Math.PI * 2);
+    ctx.strokeStyle = stroke;
+    ctx.lineWidth = 1.4;
+    ctx.setLineDash([4, 4]);
+    ctx.stroke();
+    ctx.setLineDash([]);
+
+    // Translucent chevron silhouette
+    ctx.save();
+    ctx.rotate(pose.angle);
+    ctx.beginPath();
+    ctx.moveTo(15, 0);
+    ctx.lineTo(-10, -10);
+    ctx.lineTo(-5, 0);
+    ctx.lineTo(-10, 10);
+    ctx.closePath();
+    ctx.fillStyle = pose.surge ? 'rgba(255, 209, 102, 0.25)' : 'rgba(56, 232, 255, 0.2)';
+    ctx.fill();
+    ctx.strokeStyle = stroke;
+    ctx.lineWidth = 1.8;
+    ctx.stroke();
+    ctx.restore();
+
+    // Compact "BEST" tag above ghost
+    ctx.font = '700 9px "Inter", system-ui, sans-serif';
+    ctx.textAlign = 'center';
+    ctx.fillStyle = stroke;
+    ctx.fillText('BEST', 0, -22);
     ctx.restore();
   }
 

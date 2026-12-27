@@ -953,3 +953,170 @@ body.theme-clay .touch-secondary-btn:active {
   color: #2b140c;
   border-color: #fff6d6;
 }
+
+/* ==========================================================================
+   PROGRESSION, STARS, GRADES, GHOST & CONTEXTUAL HINTS
+   ========================================================================== */
+.tab-stars {
+  display: inline-block;
+  margin-left: 6px;
+  font-size: 10px;
+  letter-spacing: 1px;
+  color: #ffd166;
+  text-shadow: 0 0 8px rgba(255, 209, 102, 0.55);
+}
+
+.ready-best {
+  margin-top: 8px;
+  margin-bottom: 10px;
+  font-size: 11.5px;
+  letter-spacing: 0.4px;
+  color: rgba(235, 246, 255, 0.88);
+  padding: 5px 12px;
+  border-radius: 999px;
+  background: rgba(8, 16, 36, 0.62);
+  border: 1px solid rgba(56, 232, 255, 0.32);
+  display: inline-block;
+}
+
+.ready-stars {
+  color: #ffd166;
+  letter-spacing: 1.5px;
+  font-size: 12.5px;
+}
+
+.ready-ghost-tag {
+  color: #7dffb3;
+  font-weight: 700;
+}
+
+.hud-hint {
+  max-width: min(560px, calc(100vw - 32px));
+  padding: 5px 12px;
+  margin-bottom: 6px;
+  border-radius: 999px;
+  font-size: 11.5px;
+  font-weight: 600;
+  letter-spacing: 0.3px;
+  color: #e6fbff;
+  background: rgba(8, 18, 38, 0.78);
+  border: 1px solid rgba(56, 232, 255, 0.42);
+  box-shadow: 0 4px 14px rgba(0, 0, 0, 0.38);
+  text-align: center;
+  backdrop-filter: blur(6px);
+}
+
+.banner-stars {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 6px;
+  margin: 6px 0 12px;
+}
+
+.banner-star-glyphs {
+  font-size: 26px;
+  letter-spacing: 6px;
+  color: #ffd166;
+  text-shadow: 0 0 16px rgba(255, 209, 102, 0.65);
+}
+
+.banner-grade {
+  display: inline-block;
+  padding: 3px 10px;
+  border-radius: 999px;
+  font-size: 11px;
+  font-weight: 800;
+  letter-spacing: 1.2px;
+  background: rgba(56, 232, 255, 0.16);
+  border: 1px solid rgba(56, 232, 255, 0.55);
+  color: #7ef2ff;
+}
+
+.banner-grade.grade-s {
+  background: rgba(255, 209, 102, 0.22);
+  border-color: #ffd166;
+  color: #ffe082;
+}
+
+.banner-grade.grade-a {
+  background: rgba(125, 255, 179, 0.2);
+  border-color: #7dffb3;
+  color: #a8ffd0;
+}
+
+.banner-badges {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: center;
+  gap: 6px;
+  margin-top: 2px;
+}
+
+.banner-badge {
+  padding: 2px 9px;
+  border-radius: 999px;
+  font-size: 10px;
+  font-weight: 800;
+  letter-spacing: 0.9px;
+}
+
+.banner-badge.best {
+  background: rgba(125, 255, 179, 0.2);
+  border: 1px solid #7dffb3;
+  color: #b4ffd8;
+}
+
+.banner-badge.score {
+  background: rgba(255, 209, 102, 0.2);
+  border: 1px solid #ffd166;
+  color: #ffe699;
+}
+
+.banner-campaign {
+  display: inline-block;
+  margin-top: 8px;
+  padding: 4px 12px;
+  border-radius: 999px;
+  font-size: 11px;
+  font-weight: 800;
+  letter-spacing: 0.9px;
+  color: #2b140c;
+  background: linear-gradient(180deg, #ffda66, #e59824);
+}
+
+body.theme-clay .ready-best {
+  background: rgba(34, 19, 19, 0.78);
+  border-color: rgba(240, 194, 123, 0.55);
+  color: #f6e2c8;
+}
+
+body.theme-clay .hud-hint {
+  background: linear-gradient(180deg, rgba(60, 34, 29, 0.9), rgba(34, 19, 19, 0.92));
+  border-color: rgba(240, 194, 123, 0.55);
+  color: #fff2d6;
+}
+
+@media (max-width: 760px) {
+  .hud-hint {
+    font-size: 10.5px;
+    padding: 4px 10px;
+    max-width: calc(100vw - 24px);
+    margin-bottom: 4px;
+  }
+
+  .ready-best {
+    font-size: 10px;
+    padding: 4px 9px;
+  }
+
+  .banner-star-glyphs {
+    font-size: 22px;
+    letter-spacing: 4px;
+  }
+
+  .tool-actions {
+    flex-wrap: wrap;
+    justify-content: center;
+  }
+}

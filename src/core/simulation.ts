@@ -38,8 +38,11 @@ import {
   type TuningConfig,
   type WallSegment,
 } from './types';
+import { interpolateGhost, type GhostPose, type GhostSample } from './progression';
 
 export const FIXED_DT = 1 / 120;
+const GHOST_SAMPLE_INTERVAL = 1 / 15;
+const MAX_GHOST_RAW_SAMPLES = 1800;
 
 export class GameSimulation {
   public arena!: ArenaDefinition;
@@ -85,8 +88,13 @@ export class GameSimulation {
   public respawnTimer = 0;
   public simTime = 0;
 
+  public recordedGhost: GhostSample[] = [];
+  public activeGhost: GhostSample[] | null = null;
+  public showGhost = true;
+
   private prevPrimaryHeld = false;
   private recoveryUrgency = 0;
+  private ghostSampleAccum = 0;
   private callbacks: SimulationCallbacks;
 
   constructor(arena: ArenaDefinition, callbacks: SimulationCallbacks = {}) {
@@ -140,6 +148,11 @@ export class GameSimulation {
     this.timeSinceProgress = 0;
     this.recoveryTarget = null;
     this.recoveryUrgency = 0;
+    this.recordedGhost = [];
+    this.ghostSampleAccum = 0;
+    if (this.arena && this.arena.id !== arena.id) {
+      this.activeGhost = null;
+    }
 
     this.drone = {
       pos: { ...arena.spawn },
@@ -169,6 +182,31 @@ export class GameSimulation {
 
   public reset(): void {
     this.loadArena(this.arena);
+  }
+
+  public setActiveGhost(samples: GhostSample[] | null): void {
+    this.activeGhost = samples && samples.length > 0 ? samples : null;
+  }
+
+  public getGhostPose(): GhostPose | null {
+    if (!this.showGhost || !this.activeGhost || this.status !== 'playing') {
+      return null;
+    }
+    return interpolateGhost(this.activeGhost, this.elapsedSec);
+  }
+
+  private recordGhostSample(): void {
+    if (this.recordedGhost.length >= MAX_GHOST_RAW_SAMPLES) return;
+    const vx = this.drone.vel.x;
+    const vy = this.drone.vel.y;
+    const angle = vx * vx + vy * vy > 25 ? Math.atan2(vy, vx) : this.launchAimAngle;
+    this.recordedGhost.push({
+      t: Math.round(this.elapsedSec * 1000) / 1000,
+      x: Math.round(this.drone.pos.x * 10) / 10,
+      y: Math.round(this.drone.pos.y * 10) / 10,
+      angle: Math.round(angle * 1000) / 1000,
+      surge: this.drone.surgeTimer > 0,
+    });
   }
 
   public remainingShards(): number {
@@ -331,8 +369,16 @@ export class GameSimulation {
     }
     this.collectShards(dt);
 
+    // Sample ghost replay path during active play
+    this.ghostSampleAccum += dt;
+    if (this.ghostSampleAccum >= GHOST_SAMPLE_INTERVAL) {
+      this.ghostSampleAccum -= GHOST_SAMPLE_INTERVAL;
+      this.recordGhostSample();
+    }
+
     // Check stage completion
     if (this.remainingShards() === 0 && this.status === 'playing') {
+      this.recordGhostSample();
       this.status = 'cleared';
       this.drone.tether = null;
       this.drone.railRide = null;
@@ -357,6 +403,9 @@ export class GameSimulation {
       x: Math.cos(this.launchAimAngle) * speed,
       y: Math.sin(this.launchAimAngle) * speed,
     };
+    this.recordedGhost = [];
+    this.ghostSampleAccum = 0;
+    this.recordGhostSample();
     this.spawnRing(this.drone.pos, 90, '#38e8ff', 0.3);
     this.spawnBurst(this.drone.pos, 16, '#38e8ff', 280);
     this.callbacks.onRelease?.(false, speed);

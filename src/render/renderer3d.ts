@@ -5,6 +5,14 @@ import { dist, len, type Vec2 } from '../core/math';
 import { DEFAULT_THEME_ID, getTheme, type VisualThemeSpec } from '../themes/themes';
 import { TOY_ARENAS } from '../levels/arenas';
 import type { AssetLoader } from './assetLoader';
+import {
+  createChevronGeometry as buildChevronGeometry,
+  createClayBumpTexture as buildClayBumpTexture,
+  createClayChevronGeometry as buildClayChevronGeometry,
+  createSoftDotTexture as buildSoftDotTexture,
+  disposeObjectTree as disposeThreeSubtree,
+  sculptLumpyGeometry as sculptLumpyMeshGeometry,
+} from './renderer3dHelpers';
 
 interface HubVisual {
   id: string;
@@ -244,6 +252,13 @@ export class GameRenderer3D {
   private recoveryInnerRing: THREE.Mesh;
   private recoveryInnerMat: THREE.MeshBasicMaterial;
 
+  // Dynamic 3D Personal-Best Ghost Drone
+  private ghostGroup = new THREE.Group();
+  private ghostMesh: THREE.Mesh;
+  private ghostMat: THREE.MeshBasicMaterial;
+  private ghostRing: THREE.Mesh;
+  private ghostRingMat: THREE.MeshBasicMaterial;
+
   // Dynamic 3D spark particles (neon) & blobby clay splats (clay)
   private particlePoints: THREE.Points;
   private particleGeo: THREE.BufferGeometry;
@@ -398,6 +413,13 @@ export class GameRenderer3D {
     this.recoveryInnerMat = recoveryParts.innerMat;
     this.scene.add(this.recoveryBeaconGroup);
 
+    const ghostParts = this.createGhostVisuals();
+    this.ghostMesh = ghostParts.mesh;
+    this.ghostMat = ghostParts.mat;
+    this.ghostRing = ghostParts.ring;
+    this.ghostRingMat = ghostParts.ringMat;
+    this.scene.add(this.ghostGroup);
+
     const particleParts = this.createParticleSystem();
     this.particlePoints = particleParts.points;
     this.particleGeo = particleParts.geo;
@@ -474,6 +496,7 @@ export class GameRenderer3D {
     this.updateGuides(decorTime);
     this.updateFlowPath(sim);
     this.updateRecoveryBeacon(sim);
+    this.updateGhost(sim);
     this.updateDrone(sim, dt);
     this.updateTether(sim);
     this.updateSightline(sim);
@@ -513,6 +536,7 @@ export class GameRenderer3D {
     this.disposeObjectTree(this.tetherGroup);
     this.disposeObjectTree(this.sightlineGroup);
     this.disposeObjectTree(this.recoveryBeaconGroup);
+    this.disposeObjectTree(this.ghostGroup);
 
     this.trailGeo.dispose();
     (this.trailMesh.material as THREE.Material).dispose();
@@ -606,97 +630,11 @@ export class GameRenderer3D {
   }
 
   private createClayBumpTexture(): THREE.CanvasTexture {
-    const size = 256;
-    const c = document.createElement('canvas');
-    c.width = size;
-    c.height = size;
-    const ctx = c.getContext('2d')!;
-
-    // Base mid-gray neutral clay height
-    ctx.fillStyle = '#808080';
-    ctx.fillRect(0, 0, size, size);
-
-    // Deterministic pseudo-random generator for organic thumbprint dimples & clay grain
-    let seed = 42713;
-    const rand = () => {
-      seed = (seed * 1664525 + 1013904223) >>> 0;
-      return seed / 0xffffffff;
-    };
-
-    // Soft thumbprint depressions (tiled across edges for seamless wrapping)
-    for (let i = 0; i < 42; i++) {
-      const cx = rand() * size;
-      const cy = rand() * size;
-      const r = 14 + rand() * 24;
-      const depth = rand() > 0.45 ? -26 : 20;
-      const centerLum = Math.max(20, Math.min(235, 128 + depth));
-
-      for (const ox of [-size, 0, size]) {
-        for (const oy of [-size, 0, size]) {
-          const px = cx + ox;
-          const py = cy + oy;
-          if (px + r < 0 || px - r > size || py + r < 0 || py - r > size) continue;
-          const grad = ctx.createRadialGradient(px, py, r * 0.1, px, py, r);
-          grad.addColorStop(0, `rgba(${centerLum},${centerLum},${centerLum},0.42)`);
-          grad.addColorStop(0.7, `rgba(${centerLum},${centerLum},${centerLum},0.16)`);
-          grad.addColorStop(1, 'rgba(128,128,128,0)');
-          ctx.fillStyle = grad;
-          ctx.beginPath();
-          ctx.arc(px, py, r, 0, Math.PI * 2);
-          ctx.fill();
-
-          // Subtle thumbprint concentric ridges inside some dimples
-          if (i % 3 === 0) {
-            ctx.strokeStyle = 'rgba(162, 162, 162, 0.16)';
-            ctx.lineWidth = 1.1;
-            for (let k = 1; k <= 3; k++) {
-              ctx.beginPath();
-              ctx.ellipse(px, py, r * (0.22 * k), r * (0.16 * k), rand() * Math.PI, 0, Math.PI * 2);
-              ctx.stroke();
-            }
-          }
-        }
-      }
-    }
-
-    // Fine plasticine micro-grain
-    const img = ctx.getImageData(0, 0, size, size);
-    const data = img.data;
-    for (let i = 0; i < data.length; i += 4) {
-      const n = (rand() - 0.5) * 18;
-      const v = Math.max(0, Math.min(255, data[i] + n));
-      data[i] = v;
-      data[i + 1] = v;
-      data[i + 2] = v;
-    }
-    ctx.putImageData(img, 0, 0);
-
-    const tex = new THREE.CanvasTexture(c);
-    tex.wrapS = THREE.RepeatWrapping;
-    tex.wrapT = THREE.RepeatWrapping;
-    tex.repeat.set(2, 2);
-    return tex;
+    return buildClayBumpTexture();
   }
 
   private sculptLumpyGeometry(geo: THREE.BufferGeometry, amp: number, seed: number): THREE.BufferGeometry {
-    const pos = geo.getAttribute('position') as THREE.BufferAttribute;
-    const v = new THREE.Vector3();
-    for (let i = 0; i < pos.count; i++) {
-      v.fromBufferAttribute(pos, i);
-      const d = v.length();
-      if (d < 1e-4) continue;
-      const nx = v.x / d;
-      const ny = v.y / d;
-      const nz = v.z / d;
-      const lump =
-        Math.sin(nx * 3.1 + seed) * Math.cos(ny * 2.7 - seed * 0.6) * 0.55 +
-        Math.sin(nz * 4.3 + nx * 2.1 + seed * 1.4) * 0.45;
-      const scale = 1 + lump * amp;
-      pos.setXYZ(i, v.x * scale, v.y * scale, v.z * scale);
-    }
-    pos.needsUpdate = true;
-    geo.computeVertexNormals();
-    return geo;
+    return sculptLumpyMeshGeometry(geo, amp, seed);
   }
 
   // =========================================================================
@@ -765,52 +703,15 @@ export class GameRenderer3D {
   }
 
   private createSoftDotTexture(): THREE.CanvasTexture {
-    const c = document.createElement('canvas');
-    c.width = 64;
-    c.height = 64;
-    const ctx = c.getContext('2d')!;
-    const grad = ctx.createRadialGradient(32, 32, 2, 32, 32, 30);
-    grad.addColorStop(0, 'rgba(255, 255, 255, 1)');
-    grad.addColorStop(0.32, 'rgba(235, 245, 255, 0.82)');
-    grad.addColorStop(0.7, 'rgba(170, 215, 255, 0.24)');
-    grad.addColorStop(1, 'rgba(0, 0, 0, 0)');
-    ctx.fillStyle = grad;
-    ctx.fillRect(0, 0, 64, 64);
-    const tex = new THREE.CanvasTexture(c);
-    tex.colorSpace = THREE.SRGBColorSpace;
-    return tex;
+    return buildSoftDotTexture();
   }
 
   private createChevronGeometry(lenX: number, halfSpanY: number, thick: number): THREE.BufferGeometry {
-    const shape = new THREE.Shape();
-    shape.moveTo(-lenX * 0.55, -halfSpanY);
-    shape.lineTo(lenX * 0.65, 0);
-    shape.lineTo(-lenX * 0.55, halfSpanY);
-    shape.lineTo(-lenX * 0.55 - thick, halfSpanY - thick * 0.7);
-    shape.lineTo(lenX * 0.65 - thick * 1.35, 0);
-    shape.lineTo(-lenX * 0.55 - thick, -halfSpanY + thick * 0.7);
-    shape.closePath();
-    return new THREE.ShapeGeometry(shape);
+    return buildChevronGeometry(lenX, halfSpanY, thick);
   }
 
   private createClayChevronGeometry(lenX: number, halfSpanY: number, thick: number): THREE.BufferGeometry {
-    const shape = new THREE.Shape();
-    shape.moveTo(-lenX * 0.5, -halfSpanY);
-    shape.lineTo(lenX * 0.68, 0);
-    shape.lineTo(-lenX * 0.5, halfSpanY);
-    shape.lineTo(-lenX * 0.5 - thick, halfSpanY - thick * 0.65);
-    shape.lineTo(lenX * 0.68 - thick * 1.35, 0);
-    shape.lineTo(-lenX * 0.5 - thick, -halfSpanY + thick * 0.65);
-    shape.closePath();
-    const geo = new THREE.ExtrudeGeometry(shape, {
-      depth: 3.2,
-      bevelEnabled: true,
-      bevelThickness: 1.2,
-      bevelSize: 1.0,
-      bevelSegments: 2,
-    });
-    geo.translate(0, 0, -1.6);
-    return geo;
+    return buildClayChevronGeometry(lenX, halfSpanY, thick);
   }
 
   private createStarfield(): THREE.Points {
@@ -887,24 +788,7 @@ export class GameRenderer3D {
       this.sharedGuideGeo,
     ]);
     const sharedMats = new Set<THREE.Material>(this.sharedShardMats.values());
-    const disposedGeos = new Set<THREE.BufferGeometry>();
-    const disposedMats = new Set<THREE.Material>();
-
-    root.traverse((obj) => {
-      if (obj instanceof THREE.Mesh || obj instanceof THREE.Line || obj instanceof THREE.Points) {
-        if (obj.geometry && !sharedGeos.has(obj.geometry) && !disposedGeos.has(obj.geometry)) {
-          disposedGeos.add(obj.geometry);
-          obj.geometry.dispose();
-        }
-        const mats = Array.isArray(obj.material) ? obj.material : [obj.material];
-        for (const m of mats) {
-          if (m && !sharedMats.has(m) && !disposedMats.has(m)) {
-            disposedMats.add(m);
-            m.dispose();
-          }
-        }
-      }
-    });
+    disposeThreeSubtree(root, sharedGeos, sharedMats);
   }
 
   private rebuildArenaGeometry(sim: GameSimulation, theme: VisualThemeSpec): void {
@@ -2729,6 +2613,34 @@ export class GameRenderer3D {
     return { outerRing, outerMat, innerRing, innerMat };
   }
 
+  private createGhostVisuals() {
+    const mat = new THREE.MeshBasicMaterial({
+      color: 0x38e8ff,
+      transparent: true,
+      opacity: 0.42,
+      blending: THREE.AdditiveBlending,
+      side: THREE.DoubleSide,
+      depthWrite: false,
+    });
+    const mesh = new THREE.Mesh(this.createChevronGeometry(24, 12, 6), mat);
+    mesh.position.z = 16;
+
+    const ringMat = new THREE.MeshBasicMaterial({
+      color: 0x38e8ff,
+      transparent: true,
+      opacity: 0.34,
+      blending: THREE.AdditiveBlending,
+      side: THREE.DoubleSide,
+      depthWrite: false,
+    });
+    const ring = new THREE.Mesh(new THREE.RingGeometry(17, 21, 28), ringMat);
+    ring.position.z = 14;
+
+    this.ghostGroup.add(mesh, ring);
+    this.ghostGroup.visible = false;
+    return { mesh, mat, ring, ringMat };
+  }
+
   private createParticleSystem() {
     const positions = new Float32Array(MAX_PARTICLES * 3);
     const colors = new Float32Array(MAX_PARTICLES * 3);
@@ -3094,6 +3006,27 @@ export class GameRenderer3D {
     this.recoveryInnerRing.scale.setScalar(innerScale);
     this.recoveryInnerMat.color.setHex(isRail ? 0xffd54f : 0x7dffb3);
     this.recoveryInnerMat.opacity = urgency * (0.55 + (1 - pulse) * 0.35);
+  }
+
+  private updateGhost(sim: GameSimulation): void {
+    const pose = sim.getGhostPose();
+    if (!pose) {
+      this.ghostGroup.visible = false;
+      return;
+    }
+
+    const pulse = 0.5 + 0.5 * Math.sin(sim.simTime * 5.2);
+    const isClay = this.isClayTheme();
+    const hex = pose.surge ? 0xffd166 : isClay ? 0xffe5a3 : 0x38e8ff;
+
+    this.ghostGroup.visible = true;
+    this.ghostGroup.position.set(pose.x, -pose.y, 0);
+    this.ghostMesh.rotation.z = -pose.angle;
+    this.ghostMat.color.setHex(hex);
+    this.ghostMat.opacity = 0.34 + pulse * 0.14;
+    this.ghostRingMat.color.setHex(hex);
+    this.ghostRingMat.opacity = 0.24 + pulse * 0.12;
+    this.ghostRing.scale.setScalar(0.95 + pulse * 0.16);
   }
 
   private updateDrone(sim: GameSimulation, dt: number): void {
