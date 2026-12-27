@@ -333,4 +333,68 @@ describe('GameSimulation', () => {
     expect(sim.drone.tether).not.toBeNull();
     expect(sim.drone.tether!.targetRadius).toBeCloseTo(150, 1);
   });
+
+  it('locks camera onto the tethered hub center while orbiting', () => {
+    const hubPos = { x: 240, y: -160 };
+    const sim = new GameSimulation(
+      makeArena({
+        spawn: { x: 0, y: 0 },
+        spawnAngle: 0,
+        hubs: [
+          {
+            id: 'camHub',
+            pos: hubPos,
+            radius: 24,
+            latchRadius: 360,
+            orbitRadius: 165,
+            type: 'standard',
+          },
+        ],
+      })
+    );
+
+    sim.step(FIXED_DT, makeInput({ primaryHeld: true }));
+    sim.step(FIXED_DT, makeInput({ primaryHeld: false }));
+    stepFrames(sim, 120, makeInput({ primaryHeld: true }));
+
+    expect(sim.drone.tether?.hubId).toBe('camHub');
+    expect(sim.camera.x).toBeCloseTo(hubPos.x, 0);
+    expect(sim.camera.y).toBeCloseTo(hubPos.y, 0);
+    expect(sim.camera.zoom).toBeCloseTo(0.72, 1);
+  });
+
+  it('attracts nearby shards passively and expands range when a Magnet Pickup is collected', () => {
+    const onMagnetPickup = vi.fn();
+    const sim = new GameSimulation(
+      makeArena({
+        spawn: { x: 0, y: 0 },
+        spawnAngle: 0,
+        magnets: [{ id: 'mag1', pos: { x: 20, y: 0 }, radius: 20, durationSec: 8 }],
+        shards: [
+          { id: 'near', pos: { x: 60, y: 80 }, color: '#38e8ff', value: 25 },
+          { id: 'mid', pos: { x: 60, y: 200 }, color: '#ffd166', value: 25 },
+          { id: 'far1', pos: { x: 900, y: 900 }, color: '#7dffb3', value: 25 },
+          { id: 'far2', pos: { x: 950, y: 900 }, color: '#ff3cac', value: 25 },
+          { id: 'far3', pos: { x: 980, y: 900 }, color: '#a78bfa', value: 25 },
+        ],
+      }),
+      { onMagnetPickup }
+    );
+
+    // Passive range before pickup (remaining > 3) is 105px
+    expect(sim.getEffectiveMagnetRange()).toBe(105);
+
+    // Launch into mag1 -> expands effective range to 290px
+    sim.step(FIXED_DT, makeInput({ primaryHeld: true }));
+    stepFrames(sim, 8, makeInput({ primaryHeld: false }));
+    expect(sim.magnets[0].collected).toBe(true);
+    expect(onMagnetPickup).toHaveBeenCalledTimes(1);
+    expect(sim.drone.magnetTimer).toBeGreaterThan(0);
+    expect(sim.getEffectiveMagnetRange()).toBe(290);
+
+    // Let magnetic pull curve both `near` and `mid` straight into the hull
+    stepFrames(sim, 50, makeInput({ primaryHeld: false }));
+    expect(sim.shards.find((s) => s.id === 'near')?.collected).toBe(true);
+    expect(sim.shards.find((s) => s.id === 'mid')?.collected).toBe(true);
+  });
 });

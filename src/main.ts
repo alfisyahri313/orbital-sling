@@ -16,10 +16,11 @@ import { TOY_ARENAS } from './levels/arenas';
 import { AssetLoader } from './render/assetLoader';
 import { GameRenderer } from './render/renderer';
 import { GameRenderer3D } from './render/renderer3d';
-import { DEFAULT_THEME_ID, getNextThemeId, getTheme, THEME_LIST } from './themes/themes';
+import { DEFAULT_THEME_ID, getNextThemeId, getTheme, isValidThemeId, THEME_LIST } from './themes/themes';
 
 const HINTS_STORAGE_KEY = 'orbital-sling-hints-v1';
 const DEV_MODE_STORAGE_KEY = 'orbital-sling-dev-v1';
+const THEME_STORAGE_KEY = 'orbital-sling-theme-v1';
 
 type ModalKind = 'levels' | 'guide' | 'settings' | null;
 
@@ -130,8 +131,18 @@ function loadDevModePref(): boolean {
   }
 }
 
+function loadThemePref(): ThemeId {
+  try {
+    const saved = window.localStorage.getItem(THEME_STORAGE_KEY);
+    return isValidThemeId(saved) ? saved : DEFAULT_THEME_ID;
+  } catch {
+    return DEFAULT_THEME_ID;
+  }
+}
+
 let hintsEnabled = loadHintsPref();
 let devMode = loadDevModePref();
+let preferredThemeId: ThemeId = loadThemePref();
 let versionTapCount = 0;
 let versionTapTimer: number | null = null;
 
@@ -213,6 +224,7 @@ const sim = new GameSimulation(TOY_ARENAS[currentArenaIdx], {
   onLatch: (hubType) => audio.playLatch(hubType),
   onRelease: (apex) => audio.playRelease(apex),
   onShard: (combo) => audio.playShard(combo),
+  onMagnetPickup: () => audio.playMagnetPickup(),
   onBumper: () => audio.playBumper(),
   onWallBounce: (hazard) => audio.playWallBounce(hazard),
   onPulse: () => audio.playPulse(),
@@ -345,7 +357,7 @@ function updateReadyCardCopy(): void {
 }
 
 function getActiveThemeId(): ThemeId {
-  return sim.arena.themeId ?? DEFAULT_THEME_ID;
+  return preferredThemeId;
 }
 
 function syncThemeUI(): void {
@@ -366,8 +378,13 @@ function syncThemeUI(): void {
 
 function toggleTheme(): void {
   ensureAudioStarted();
-  const nextId = getNextThemeId(getActiveThemeId());
-  sim.arena.themeId = nextId;
+  preferredThemeId = getNextThemeId(getActiveThemeId());
+  try {
+    window.localStorage.setItem(THEME_STORAGE_KEY, preferredThemeId);
+  } catch {
+    // Ignore storage failures
+  }
+  sim.arena.themeId = preferredThemeId;
   syncThemeUI();
   if (activeModal === 'levels') {
     renderLevelGrid();
@@ -518,6 +535,7 @@ function selectArena(index: number): void {
   if (all.length === 0) return;
   currentArenaIdx = ((index % all.length) + all.length) % all.length;
   sim.loadArena(all[currentArenaIdx]);
+  sim.arena.themeId = preferredThemeId;
   applyArenaGhost(sim.arena.id);
   stageBanner.classList.add('hidden');
   updateReadyCardCopy();
@@ -1034,6 +1052,7 @@ btnTuningReset.addEventListener('click', () => {
 });
 
 buildTuningUI();
+sim.arena.themeId = preferredThemeId;
 applyArenaGhost(sim.arena.id);
 updateCampaignBadges();
 updateReadyCardCopy();
@@ -1100,12 +1119,16 @@ function updateHUD(): void {
 
   const left = sim.remainingShards();
   const prismsLeft = sim.remainingPrisms();
-  objectiveEl.textContent =
+  const baseObjective =
     left === 0
       ? 'ALL SHARDS CLEARED!'
       : prismsLeft > 0
         ? `${left} shards · ${prismsLeft} prisms`
         : `${left} shards to go`;
+  objectiveEl.textContent =
+    sim.drone.magnetTimer > 0
+      ? `${baseObjective} · 🧲 MAGNET ${sim.drone.magnetTimer.toFixed(1)}s`
+      : baseObjective;
 
   readyCard.classList.toggle('hidden', sim.status !== 'ready' || isGameplayPaused());
 }

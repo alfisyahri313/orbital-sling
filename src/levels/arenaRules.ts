@@ -5,6 +5,7 @@ import type {
   Hub,
   HubType,
   MagRail,
+  MagnetPickup,
   PrismTarget,
   Shard,
   WallSegment,
@@ -320,6 +321,23 @@ export function buildTransferShards(
 }
 
 /**
+ * Creates a Magnet Pickup powerup that boosts the player's shard attraction radius.
+ */
+export function buildMagnetPickup(
+  id: string,
+  pos: Vec2,
+  durationSec = 8,
+  radius = 20
+): Omit<MagnetPickup, 'collected'> {
+  return {
+    id,
+    pos: { x: Math.round(pos.x), y: Math.round(pos.y) },
+    radius,
+    durationSec,
+  };
+}
+
+/**
  * Computes a fair par time from the master flow path polyline length.
  */
 export function computeParTimeSec(flowPath: Vec2[], extraSec = 6): number {
@@ -499,6 +517,25 @@ export function validateArenaRules(arena: ArenaDefinition): string[] {
       s.pos.y > b.maxY
     ) {
       errors.push(`[${arena.id}] Shard "${s.id}" is non-finite or outside arena bounds.`);
+    }
+  }
+
+  for (const m of arena.magnets ?? []) {
+    if (
+      !Number.isFinite(m.pos.x) ||
+      !Number.isFinite(m.pos.y) ||
+      m.pos.x < b.minX ||
+      m.pos.x > b.maxX ||
+      m.pos.y < b.minY ||
+      m.pos.y > b.maxY
+    ) {
+      errors.push(`[${arena.id}] Magnet "${m.id}" is non-finite or outside arena bounds.`);
+    }
+    if (!Number.isFinite(m.radius) || m.radius <= 0) {
+      errors.push(`[${arena.id}] Magnet "${m.id}" must have positive radius.`);
+    }
+    if (!Number.isFinite(m.durationSec) || m.durationSec <= 0) {
+      errors.push(`[${arena.id}] Magnet "${m.id}" must have positive durationSec.`);
     }
   }
 

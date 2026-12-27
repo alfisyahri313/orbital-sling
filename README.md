@@ -13,13 +13,14 @@ Open the local URL printed by Vite (default `http://localhost:5173`).
 
 ## Features
 
-- **Strict 2.5D Presentation:** Powered by Three.js WebGL with **Clay Cosmos** (sculpted plasticine aesthetic with 14 fps stop-motion idle feel) and **Neon Cyber** themes (2D canvas retained strictly as a silent fallback if WebGL is unavailable).
-- **Start Menu, Level Select & Field Guide:** Launch straight into the game with **`START GAME`**, browse campaign progress in **`LEVEL SELECT`**, and inspect every mechanic & component anytime in the **`GAME GUIDE`**.
-- **Consistent Orbit Radius Physics:** Latching onto any hub smoothly locks your drone onto the hub's sweet-spot `orbitRadius` (rendered as a subtle track ring and auto-detected from nearby shards if omitted) so orbiting sweeps every item right away.
+- **Strict 2.5D Clay Cosmos Default:** Powered by Three.js WebGL defaulting to **Clay Cosmos** across all arenas (switchable to **Neon Cyber** anytime in Settings and persisted locally; 2D canvas retained strictly as a silent fallback if WebGL is unavailable).
+- **Start Menu, Level Select & Illustrated Field Guide:** Launch straight into the game with **`START GAME`**, browse campaign progress in **`LEVEL SELECT`**, and inspect every mechanic & component with real sprite images and diagrams in the **`GAME GUIDE`**.
+- **Consistent Orbit Radius & Hub-Locked Camera:** Latching onto any hub smoothly locks your drone onto the hub's sweet-spot `orbitRadius` (rendered as a subtle track ring and auto-detected from nearby shards if omitted) while locking the camera squarely onto the hub so orbits are crisp and never disorienting.
+- **Built-in Player Magnet & Magnet Pickups:** Your drone passively attracts nearby shards (`105 px`, widening to `185 px` on the final 3 shards), and collecting floating **Magnet Pickups** triggers an 8-second **`290 px` magnetic field** that sweeps entire shard arcs into your hull.
 - **3 Procedurally Built, Rule-Validated Arenas** ([`MAP_DESIGN_RULES.md`](MAP_DESIGN_RULES.md)):
-  1. **1 · Solar Cradle** (`Clay Cosmos`) — Welcoming Figure-8 circuit with zero hazards, intro Mag-Rail, central Capacitor, and tether-slice Prisms
-  2. **2 · Slipstream Foundry** (`Clay Cosmos`) — High-speed twin Elastic Hub relay connected by chained Mag-Rail expressways and Hyper Boost Rings
-  3. **3 · Nebula Crucible** (`Neon Cyber`) — High-tempo gauntlet with spike-guarded outer corner chamfers, twin spline rails, and a 3-prism Capacitor Core
+  1. **1 · Solar Cradle** (`Clay Cosmos`) — Welcoming Figure-8 circuit with zero hazards, intro Mag-Rail, central Capacitor, Magnet Pickups, and tether-slice Prisms
+  2. **2 · Slipstream Foundry** (`Clay Cosmos`) — High-speed twin Elastic Hub relay connected by chained Mag-Rail expressways, Magnet Pickups, and Hyper Boost Rings
+  3. **3 · Nebula Crucible** (`Clay Cosmos`) — High-tempo gauntlet with spike-guarded outer corner chamfers, twin spline rails, Magnet Pickups, and a 3-prism Capacitor Core
 - **3-Star Progression & Ghost Replays:** Local personal-best tracking (`bestScore`, `bestTimeSec`, `bestStars`, `S/A/B/C` grades, campaign completion) plus 15 Hz personal-best Ghost recording and playback.
 - **Settings & Hidden Developer Mode:** Switch themes, Ghost, Contextual Hints, BGM, and Master Audio from **`SETTINGS`**. Developer tools (**Map Editor** & **Live Physics Tuning**) are hidden by default for players.
 - **Procedural Audio & Mobile Touch:** Zero-asset Web Audio SFX, speed/combo-reactive synthwave BGM, and dedicated multi-touch secondary action button for mobile portrait & landscape.

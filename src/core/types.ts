@@ -166,6 +166,14 @@ export interface RailRideState {
   overclocked: boolean;
 }
 
+export interface MagnetPickup {
+  id: string;
+  pos: Vec2;
+  radius: number;
+  durationSec: number;
+  collected: boolean;
+}
+
 export interface DroneState {
   pos: Vec2;
   vel: Vec2;
@@ -174,6 +182,8 @@ export interface DroneState {
   maxShield: number;
   invulnTimer: number;
   surgeTimer: number;
+  magnetTimer: number;
+  magnetMaxDuration: number;
   pulseCooldown: number;
   pulseMaxCooldown: number;
   tether: TetherState | null;
@@ -206,6 +216,7 @@ export interface ArenaDefinition {
   magRails: MagRail[];
   boostRings: Omit<BoostRing, 'cooldown'>[];
   prisms: Omit<PrismTarget, 'destroyed' | 'hitFlash'>[];
+  magnets?: Omit<MagnetPickup, 'collected'>[];
   shards: Omit<Shard, 'collected' | 'collectAnim'>[];
   guides: GuideChevron[];
   flowPath?: Vec2[];
@@ -225,6 +236,7 @@ export interface SimulationCallbacks {
   onLatch?: (hubType: HubType) => void;
   onRelease?: (apex: boolean, speed: number) => void;
   onShard?: (combo: number) => void;
+  onMagnetPickup?: () => void;
   onBumper?: (speed: number) => void;
   onWallBounce?: (hazard: boolean) => void;
   onPulse?: () => void;

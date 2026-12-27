@@ -82,6 +82,16 @@ export function deepCopyArena(arena: ArenaDefinition): ArenaDefinition {
       pos: cloneVec(p.pos),
       radius: p.radius,
     })),
+    ...(arena.magnets && arena.magnets.length > 0
+      ? {
+          magnets: arena.magnets.map((m) => ({
+            id: m.id,
+            pos: cloneVec(m.pos),
+            radius: m.radius,
+            durationSec: m.durationSec,
+          })),
+        }
+      : {}),
     shards: arena.shards.map((s) => ({
       id: s.id,
       pos: cloneVec(s.pos),

@@ -1,0 +1,18 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 64" width="64" height="64">
+  <defs>
+    <radialGradient id="magGlow" cx="50%" cy="50%" r="50%">
+      <stop offset="0%" stop-color="#ff3cac" stop-opacity="0.45"/>
+      <stop offset="100%" stop-color="#ff3cac" stop-opacity="0"/>
+    </radialGradient>
+    <linearGradient id="magArch" x1="0%" y1="0%" x2="0%" y2="100%">
+      <stop offset="0%" stop-color="#ff7a70"/>
+      <stop offset="100%" stop-color="#d9384a"/>
+    </linearGradient>
+  </defs>
+  <circle cx="32" cy="32" r="28" fill="url(#magGlow)"/>
+  <path d="M12 46c-5-7-5-17 0-24" fill="none" stroke="#38e8ff" stroke-width="2.5" stroke-linecap="round" stroke-dasharray="3 4"/>
+  <path d="M52 46c5-7 5-17 0-24" fill="none" stroke="#38e8ff" stroke-width="2.5" stroke-linecap="round" stroke-dasharray="3 4"/>
+  <path d="M18 42V28a14 14 0 0 1 28 0v14" fill="none" stroke="url(#magArch)" stroke-width="10" stroke-linecap="butt"/>
+  <rect x="13" y="40" width="10" height="9" rx="2" fill="#e6fbff" stroke="#38e8ff" stroke-width="1.5"/>
+  <rect x="41" y="40" width="10" height="9" rx="2" fill="#e6fbff" stroke="#38e8ff" stroke-width="1.5"/>
+</svg>

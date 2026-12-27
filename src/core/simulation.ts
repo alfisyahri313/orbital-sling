@@ -27,6 +27,7 @@ import {
   type Hub,
   type InputState,
   type MagRail,
+  type MagnetPickup,
   type Particle,
   type PhaseStatus,
   type PrismTarget,
@@ -56,6 +57,7 @@ export class GameSimulation {
   public magRails: MagRail[] = [];
   public boostRings: BoostRing[] = [];
   public prisms: PrismTarget[] = [];
+  public magnets: MagnetPickup[] = [];
   public shards: Shard[] = [];
   public guides: GuideChevron[] = [];
 
@@ -122,6 +124,11 @@ export class GameSimulation {
       destroyed: false,
       hitFlash: 0,
     }));
+    this.magnets = (arena.magnets ?? []).map((m) => ({
+      ...m,
+      pos: { ...m.pos },
+      collected: false,
+    }));
     this.shards = arena.shards.map((s) => ({
       ...s,
       pos: { ...s.pos },
@@ -162,6 +169,8 @@ export class GameSimulation {
       maxShield: 100,
       invulnTimer: 0,
       surgeTimer: 0,
+      magnetTimer: 0,
+      magnetMaxDuration: 8,
       pulseCooldown: 0,
       pulseMaxCooldown: 1.15,
       tether: null,
@@ -302,6 +311,7 @@ export class GameSimulation {
 
     if (this.drone.invulnTimer > 0) this.drone.invulnTimer = Math.max(0, this.drone.invulnTimer - dt);
     if (this.drone.surgeTimer > 0) this.drone.surgeTimer = Math.max(0, this.drone.surgeTimer - dt);
+    if (this.drone.magnetTimer > 0) this.drone.magnetTimer = Math.max(0, this.drone.magnetTimer - dt);
     if (this.drone.pulseCooldown > 0) this.drone.pulseCooldown = Math.max(0, this.drone.pulseCooldown - dt);
     if (this.drone.railCooldown > 0) this.drone.railCooldown = Math.max(0, this.drone.railCooldown - dt);
 
@@ -367,6 +377,7 @@ export class GameSimulation {
       this.resolveBumpers();
       this.resolveWalls();
     }
+    this.collectMagnets();
     this.collectShards(dt);
 
     // Sample ghost replay path during active play
@@ -1031,11 +1042,40 @@ export class GameSimulation {
     }
   }
 
+  public getEffectiveMagnetRange(): number {
+    if (this.drone.magnetTimer > 0) return 290;
+    return this.remainingShards() <= 3 ? 185 : 105;
+  }
+
+  private collectMagnets(): void {
+    for (const m of this.magnets) {
+      if (m.collected) continue;
+      if (dist(this.drone.pos, m.pos) <= this.drone.radius + m.radius + 14) {
+        m.collected = true;
+        this.timeSinceProgress = 0;
+        this.drone.magnetTimer = Math.max(this.drone.magnetTimer, m.durationSec);
+        this.drone.magnetMaxDuration = Math.max(this.drone.magnetMaxDuration, m.durationSec);
+        this.score += 75;
+        this.camera.shake = Math.max(this.camera.shake, 4.5);
+        this.spawnRing(m.pos, 260, '#ff3cac', 0.42);
+        this.spawnRing(m.pos, 150, '#38e8ff', 0.28);
+        this.spawnBurst(m.pos, 20, '#ff3cac', 320);
+        this.spawnText(
+          { x: m.pos.x, y: m.pos.y - m.radius - 14 },
+          'MAGNET BOOST! +75',
+          '#ff3cac',
+          1.1
+        );
+        this.callbacks.onMagnetPickup?.();
+      }
+    }
+  }
+
   private collectShards(dt: number): void {
     const remaining = this.remainingShards();
-    // Modern quality-of-life: generous pickup magnet, extra wide for the final 3 shards
-    const magnetRange = remaining <= 3 ? 165 : 74;
+    const magnetRange = this.getEffectiveMagnetRange();
     const pickupDist = this.drone.radius + 20;
+    const pullSpeed = this.drone.magnetTimer > 0 ? 780 : remaining <= 3 ? 580 : 420;
 
     for (const s of this.shards) {
       if (s.collected) continue;
@@ -1044,7 +1084,6 @@ export class GameSimulation {
         this.grantShard(s);
       } else if (d <= magnetRange) {
         const pull = normalize(sub(this.drone.pos, s.pos));
-        const pullSpeed = remaining <= 3 ? 560 : 340;
         s.pos.x += pull.x * pullSpeed * dt;
         s.pos.y += pull.y * pullSpeed * dt;
       }
@@ -1199,6 +1238,19 @@ export class GameSimulation {
   }
 
   private updateCamera(dt: number): void {
+    const tetheredHub = this.drone.tether
+      ? this.hubs.find((h) => h.id === this.drone.tether!.hubId) ?? null
+      : null;
+
+    if (tetheredHub) {
+      // Lock camera squarely onto the hub while orbiting so the ring and exit paths stay rock-steady
+      this.camera.x = lerp(this.camera.x, tetheredHub.pos.x, 1 - Math.exp(-9.0 * dt));
+      this.camera.y = lerp(this.camera.y, tetheredHub.pos.y, 1 - Math.exp(-9.0 * dt));
+      this.camera.zoom = lerp(this.camera.zoom, 0.72, 1 - Math.exp(-5.0 * dt));
+      this.camera.shake = Math.max(0, this.camera.shake - dt * 26);
+      return;
+    }
+
     const speed = len(this.drone.vel);
     const lookX = this.drone.vel.x * this.tuning.cameraLookAhead;
     const lookY = this.drone.vel.y * this.tuning.cameraLookAhead;

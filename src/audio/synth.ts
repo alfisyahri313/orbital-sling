@@ -572,6 +572,12 @@ export class SynthAudio {
     osc.stop(now + 0.18);
   }
 
+  public playMagnetPickup(): void {
+    this.bellTone(523.25, 0.22, 0.12, { modRatio: 2.0, modIndex: 0.45 });
+    this.bellTone(659.25, 0.24, 0.12, { delay: 0.055, modRatio: 2.0, modIndex: 0.5 });
+    this.bellTone(783.99, 0.34, 0.14, { delay: 0.11, modRatio: 3.0, modIndex: 0.55 });
+  }
+
   private bellTone(
     freq: number,
     duration: number,

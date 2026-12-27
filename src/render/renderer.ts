@@ -129,6 +129,7 @@ export class GameRenderer {
     this.drawBumpers(sim, theme);
     this.drawHubs(sim, theme);
     this.drawPrisms(sim, theme);
+    this.drawMagnets(sim, theme);
     this.drawShards(sim, theme);
     this.drawSightline(sim);
     this.drawTether(sim, theme);
@@ -1198,6 +1199,46 @@ export class GameRenderer {
     ctx.restore();
   }
 
+  private drawMagnets(sim: GameSimulation, theme: VisualThemeSpec): void {
+    if (sim.magnets.length === 0) return;
+    const ctx = this.ctx;
+    const isClay = theme.materialStyle === 'clay';
+
+    for (const m of sim.magnets) {
+      if (m.collected) continue;
+      const pulse = 0.5 + 0.5 * Math.sin(sim.simTime * 5.2);
+      ctx.save();
+      ctx.translate(m.pos.x, m.pos.y);
+
+      ctx.beginPath();
+      ctx.arc(0, 0, m.radius + 6 + pulse * 6, 0, Math.PI * 2);
+      ctx.strokeStyle = isClay ? '#ff9f6b' : '#ff3cac';
+      ctx.globalAlpha = 0.3 + pulse * 0.35;
+      ctx.lineWidth = 2;
+      ctx.stroke();
+      ctx.globalAlpha = 1;
+
+      // Horseshoe magnet glyph
+      ctx.lineCap = 'butt';
+      ctx.lineWidth = 7;
+      ctx.strokeStyle = isClay ? '#ff5a5f' : '#ff3cac';
+      ctx.beginPath();
+      ctx.arc(0, -1, 10, Math.PI, 0, false);
+      ctx.stroke();
+      ctx.beginPath();
+      ctx.moveTo(-10, -1);
+      ctx.lineTo(-10, 9);
+      ctx.moveTo(10, -1);
+      ctx.lineTo(10, 9);
+      ctx.stroke();
+
+      ctx.fillStyle = '#e6fbff';
+      ctx.fillRect(-13.5, 6, 7, 5);
+      ctx.fillRect(6.5, 6, 7, 5);
+      ctx.restore();
+    }
+  }
+
   private drawGhost(sim: GameSimulation, theme: VisualThemeSpec): void {
     const pose = sim.getGhostPose();
     if (!pose) return;
@@ -1264,6 +1305,19 @@ export class GameRenderer {
 
     ctx.save();
     ctx.translate(d.pos.x, d.pos.y);
+    if (d.magnetTimer > 0) {
+      const mRange = sim.getEffectiveMagnetRange();
+      const pulse = 0.5 + 0.5 * Math.sin(sim.simTime * 7.5);
+      ctx.save();
+      ctx.beginPath();
+      ctx.arc(0, 0, mRange, 0, Math.PI * 2);
+      ctx.strokeStyle = isClay ? '#ff9f6b' : '#ff3cac';
+      ctx.globalAlpha = 0.34 + pulse * 0.2;
+      ctx.lineWidth = 2.4;
+      ctx.setLineDash([12, 10]);
+      ctx.stroke();
+      ctx.restore();
+    }
 
     // Outer kinetic aura
     ctx.beginPath();

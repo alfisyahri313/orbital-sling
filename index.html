@@ -130,24 +130,55 @@
               <h3 class="guide-section-title">1 · Controls &amp; Flight Moves</h3>
               <div class="guide-grid">
                 <article class="guide-card">
-                  <div class="guide-badge cyan">LMB / Space</div>
+                  <div class="guide-card-head">
+                    <div class="guide-visual">
+                      <img src="./assets/sprites/drone-base.svg" alt="Player drone" />
+                    </div>
+                    <div class="guide-badge cyan">LMB / Space</div>
+                  </div>
                   <h4>Aim, Launch &amp; Tether</h4>
-                  <p>Aim your sightline and click/press Space to launch. Hold near any hub to lock onto its consistent item-grabbing orbit radius. Tap while riding a Mag-Rail to Tether-Snap onto a nearby hub.</p>
+                  <p>Aim your sightline and click/press Space to launch. Hold near any hub to lock onto its consistent item-grabbing orbit radius while the camera locks steadily on the hub. Tap while riding a Mag-Rail to Tether-Snap.</p>
                 </article>
                 <article class="guide-card">
-                  <div class="guide-badge gold">RMB / Shift</div>
+                  <div class="guide-card-head">
+                    <div class="guide-visual">
+                      <img src="./assets/sprites/drone-surge.svg" alt="Surging drone" />
+                    </div>
+                    <div class="guide-badge gold">RMB / Shift</div>
+                  </div>
                   <h4>Reel-In &amp; Apex Surge</h4>
                   <p>While tethered, hold to tighten your orbit and store slingshot energy. Release after the golden Apex ring lights up for a blazing speed surge.</p>
                 </article>
                 <article class="guide-card">
-                  <div class="guide-badge emerald">RMB / Shift</div>
+                  <div class="guide-card-head">
+                    <div class="guide-visual">
+                      <svg class="guide-svg" viewBox="0 0 64 64" aria-hidden="true">
+                        <circle cx="32" cy="32" r="24" fill="none" stroke="#38e8ff" stroke-width="2.5" stroke-dasharray="5 4" opacity="0.7"/>
+                        <circle cx="32" cy="32" r="15" fill="none" stroke="#38e8ff" stroke-width="2.5"/>
+                        <circle cx="32" cy="32" r="5" fill="#7ef2ff"/>
+                        <path d="M12 32h7M52 32h-7M32 12v7M32 52v-7" stroke="#7dffb3" stroke-width="2.5" stroke-linecap="round"/>
+                      </svg>
+                    </div>
+                    <div class="guide-badge emerald">RMB / Shift</div>
+                  </div>
                   <h4>Kinetic Pulse Vacuum</h4>
                   <p>While free-flying (not tethered or on a rail), tap to emit a cyan shockwave that stabilizes drift speed and vacuums nearby shards straight to your hull.</p>
                 </article>
                 <article class="guide-card">
-                  <div class="guide-badge magenta">Overclock</div>
-                  <h4>Mag-Rail Overclock</h4>
-                  <p>Hold RMB / Shift while grinding a Mag-Rail to supercharge speed, pull nearby shards in, and trigger an Overclock Launch off the rail exit.</p>
+                  <div class="guide-card-head">
+                    <div class="guide-visual">
+                      <svg class="guide-svg" viewBox="0 0 64 64" aria-hidden="true">
+                        <circle cx="32" cy="32" r="22" fill="none" stroke="#ff3cac" stroke-width="2.5" stroke-dasharray="4 4"/>
+                        <circle cx="32" cy="32" r="12" fill="rgba(56,232,255,0.18)" stroke="#38e8ff" stroke-width="1.5"/>
+                        <polygon points="39,32 27,25 30,32 27,39" fill="#ffe5a3" stroke="#38e8ff" stroke-width="1.5"/>
+                        <circle cx="14" cy="18" r="3" fill="#ffd166"/>
+                        <circle cx="50" cy="46" r="3" fill="#38e8ff"/>
+                      </svg>
+                    </div>
+                    <div class="guide-badge cyan">Passive Aura</div>
+                  </div>
+                  <h4>Player Magnetic Field</h4>
+                  <p>Your drone carries a built-in magnetic pull (105 px, widening to 185 px on the final 3 shards) that bends nearby Crystal Shards smoothly straight into your hull.</p>
                 </article>
               </div>
             </section>
@@ -156,17 +187,32 @@
               <h3 class="guide-section-title">2 · Orbit Hubs</h3>
               <div class="guide-grid">
                 <article class="guide-card">
-                  <div class="guide-badge cyan">◎</div>
+                  <div class="guide-card-head">
+                    <div class="guide-visual">
+                      <img src="./assets/sprites/hub-standard.svg" alt="Standard hub" />
+                    </div>
+                    <div class="guide-badge cyan">◎</div>
+                  </div>
                   <h4>Standard Hub</h4>
                   <p>Locks your drone cleanly onto the hub's glowing sweet-spot orbit ring so you immediately sweep every shard along its arc. Release tangentially toward the next station.</p>
                 </article>
                 <article class="guide-card">
-                  <div class="guide-badge gold">⚡</div>
+                  <div class="guide-card-head">
+                    <div class="guide-visual">
+                      <img src="./assets/sprites/hub-capacitor.svg" alt="Capacitor hub" />
+                    </div>
+                    <div class="guide-badge gold">⚡</div>
+                  </div>
                   <h4>Capacitor Hub</h4>
                   <p>Charges as you orbit around it. Complete a full rotation to unleash a massive EMP overcharge that awards +150 score, restores +15 shield, vacuums shards, and grants a Surge boost.</p>
                 </article>
                 <article class="guide-card">
-                  <div class="guide-badge magenta">✦</div>
+                  <div class="guide-card-head">
+                    <div class="guide-visual">
+                      <img src="./assets/sprites/hub-elastic.svg" alt="Elastic hub" />
+                    </div>
+                    <div class="guide-badge magenta">✦</div>
+                  </div>
                   <h4>Elastic Hub</h4>
                   <p>A spring-loaded slingshot core that steadily builds stored kinetic energy while keeping your drone on the item orbit track. Hold Reel-In to pull tighter for maximum snap velocity.</p>
                 </article>
@@ -174,35 +220,83 @@
             </section>
 
             <section class="guide-section">
-              <h3 class="guide-section-title">3 · Track Elements &amp; Hazards</h3>
+              <h3 class="guide-section-title">3 · Track Elements, Powerups &amp; Hazards</h3>
               <div class="guide-grid">
                 <article class="guide-card">
-                  <div class="guide-badge cyan">〰</div>
-                  <h4>Mag-Rail</h4>
-                  <p>Smooth Catmull-Rom spline tracks that accelerate you automatically along the ideal racing line. Hold RMB / Shift to overclock or tap LMB / Space to Tether-Snap off into a nearby hub.</p>
+                  <div class="guide-card-head">
+                    <div class="guide-visual">
+                      <img src="./assets/sprites/magnet-pickup.svg" alt="Magnet pickup" />
+                    </div>
+                    <div class="guide-badge magenta">Powerup</div>
+                  </div>
+                  <h4>Magnet Pickup</h4>
+                  <p>Grab this floating horseshoe magnet for <strong>+75 score</strong> and an <strong>8-second 290 px magnetic field</strong> that pulls distant shards and entire arcs straight into your drone.</p>
                 </article>
                 <article class="guide-card">
-                  <div class="guide-badge gold">⇶</div>
+                  <div class="guide-card-head">
+                    <div class="guide-visual">
+                      <svg class="guide-svg" viewBox="0 0 64 64" aria-hidden="true">
+                        <path d="M8 44 Q32 10 56 44" fill="none" stroke="#38e8ff" stroke-width="10" stroke-linecap="round"/>
+                        <path d="M8 44 Q32 10 56 44" fill="none" stroke="#ffe082" stroke-width="3.5" stroke-dasharray="6 6" stroke-linecap="round"/>
+                        <path d="M28 24l6 3-5 5" fill="none" stroke="#ffffff" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round"/>
+                      </svg>
+                    </div>
+                    <div class="guide-badge cyan">〰</div>
+                  </div>
+                  <h4>Mag-Rail &amp; Overclock</h4>
+                  <p>Smooth spline tracks that accelerate you along the ideal racing line. Hold RMB / Shift to <strong>Overclock</strong> for extra launch speed &amp; shard pull, or tap LMB / Space to Tether-Snap.</p>
+                </article>
+                <article class="guide-card">
+                  <div class="guide-card-head">
+                    <div class="guide-visual">
+                      <img src="./assets/sprites/boost-ring.svg" alt="Hyper boost ring" />
+                    </div>
+                    <div class="guide-badge gold">⇶</div>
+                  </div>
                   <h4>Hyper Boost Ring</h4>
                   <p>Directional launch gates that snap your heading toward the next station, add +100 score, extend your combo timer, and trigger an instant Surge boost.</p>
                 </article>
                 <article class="guide-card">
-                  <div class="guide-badge magenta">◆</div>
+                  <div class="guide-card-head">
+                    <div class="guide-visual">
+                      <img src="./assets/sprites/prism-target.svg" alt="Prism target" />
+                    </div>
+                    <div class="guide-badge magenta">◆</div>
+                  </div>
                   <h4>Prism Target</h4>
                   <p>Destructible crystal targets placed inside hub orbits. Sweep your <strong>tether beam</strong> through a Prism for a <strong>Tether Slice (+200 &amp; +10 shield)</strong>, or smash it at Surge speed.</p>
                 </article>
                 <article class="guide-card">
-                  <div class="guide-badge magenta">◉</div>
+                  <div class="guide-card-head">
+                    <div class="guide-visual">
+                      <img src="./assets/sprites/bumper-idle.svg" alt="Pinball bumper" />
+                    </div>
+                    <div class="guide-badge magenta">◉</div>
+                  </div>
                   <h4>Pinball Bumper</h4>
                   <p>High-energy bounce pads that kick your speed upward, award +50 score, and ricochet you back into the center of the arena.</p>
                 </article>
                 <article class="guide-card">
-                  <div class="guide-badge cyan">╱</div>
+                  <div class="guide-card-head">
+                    <div class="guide-visual">
+                      <svg class="guide-svg" viewBox="0 0 64 64" aria-hidden="true">
+                        <rect x="8" y="42" width="48" height="10" rx="4" fill="#38e8ff" opacity="0.85"/>
+                        <path d="M16 14 L32 39 L48 16" fill="none" stroke="#ffe082" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"/>
+                        <path d="M42 16l6 0 0 6" fill="none" stroke="#ffe082" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"/>
+                      </svg>
+                    </div>
+                    <div class="guide-badge cyan">╱</div>
+                  </div>
                   <h4>Safe Wall</h4>
                   <p>Bouncy perimeter walls that preserve momentum with a slight speed boost and reflect your sightline accurately — zero shield damage.</p>
                 </article>
                 <article class="guide-card">
-                  <div class="guide-badge danger">▲</div>
+                  <div class="guide-card-head">
+                    <div class="guide-visual">
+                      <img src="./assets/sprites/hazard-spike.svg" alt="Hazard spike wall" />
+                    </div>
+                    <div class="guide-badge danger">▲</div>
+                  </div>
                   <h4>Hazard Spike Wall</h4>
                   <p>Red spiked edges that deal <strong>-50 Shield</strong>, break your combo, and grant brief invulnerability frames. Placed well clear of the golden flow path.</p>
                 </article>
@@ -213,22 +307,55 @@
               <h3 class="guide-section-title">4 · Navigation &amp; Mastery</h3>
               <div class="guide-grid">
                 <article class="guide-card">
-                  <div class="guide-badge emerald">✦</div>
+                  <div class="guide-card-head">
+                    <div class="guide-visual guide-visual-pair">
+                      <img src="./assets/sprites/shard-cyan.svg" alt="Cyan crystal shard" />
+                      <img src="./assets/sprites/shard-gold.svg" alt="Gold crystal shard" />
+                    </div>
+                    <div class="guide-badge emerald">✦</div>
+                  </div>
                   <h4>Crystal Shards</h4>
                   <p>Collect every shard to clear the arena. Chain pickups quickly to climb the Line Combo multiplier. The final 3 shards activate a wide magnet and directional pointers.</p>
                 </article>
                 <article class="guide-card">
-                  <div class="guide-badge gold">⤳</div>
+                  <div class="guide-card-head">
+                    <div class="guide-visual">
+                      <svg class="guide-svg" viewBox="0 0 64 64" aria-hidden="true">
+                        <path d="M10 44 C20 12, 42 52, 54 18" fill="none" stroke="#ffd166" stroke-width="3" stroke-dasharray="4 5" stroke-linecap="round"/>
+                        <circle cx="10" cy="44" r="4" fill="#ffe082"/>
+                        <circle cx="32" cy="31" r="4" fill="#ffd166"/>
+                        <circle cx="54" cy="18" r="4.5" fill="#7dffb3"/>
+                      </svg>
+                    </div>
+                    <div class="guide-badge gold">⤳</div>
+                  </div>
                   <h4>Master Flow Path</h4>
                   <p>Animated golden trajectory beads woven through every arena showing the intended rhythm from spawn through hubs, Mag-Rails, and Boost Rings.</p>
                 </article>
                 <article class="guide-card">
-                  <div class="guide-badge emerald">⌖</div>
+                  <div class="guide-card-head">
+                    <div class="guide-visual">
+                      <svg class="guide-svg" viewBox="0 0 64 64" aria-hidden="true">
+                        <circle cx="32" cy="32" r="22" fill="none" stroke="#7dffb3" stroke-width="2.5" opacity="0.75"/>
+                        <circle cx="32" cy="32" r="12" fill="none" stroke="#ffd166" stroke-width="2.5"/>
+                        <circle cx="32" cy="32" r="4" fill="#ffd166"/>
+                      </svg>
+                    </div>
+                    <div class="guide-badge emerald">⌖</div>
+                  </div>
                   <h4>Recovery Beacon</h4>
                   <p>If you drift off-track without progress for a moment, a pulsing beacon highlights the nearest rail, hub, or shard to help you jump right back into the flow.</p>
                 </article>
                 <article class="guide-card">
-                  <div class="guide-badge gold">★★★</div>
+                  <div class="guide-card-head">
+                    <div class="guide-visual">
+                      <svg class="guide-svg" viewBox="0 0 64 64" aria-hidden="true">
+                        <polygon points="32,8 37,22 52,22 40,31 44,45 32,36 20,45 24,31 12,22 27,22" fill="#ffd166" stroke="#fff0be" stroke-width="1.5"/>
+                        <polygon points="48,46 38,40 41,46 38,52" fill="rgba(56,232,255,0.4)" stroke="#38e8ff" stroke-width="1.5"/>
+                      </svg>
+                    </div>
+                    <div class="guide-badge gold">★★★</div>
+                  </div>
                   <h4>Stars, Grades &amp; Ghost</h4>
                   <p><strong>1★</strong> Clear · <strong>2★</strong> Beat Par <em>or</em> No Damage · <strong>3★</strong> Beat Par <em>and</em> No Damage. Reach <strong>Combo 6+</strong> with 3★ for <strong>S Grade</strong>. Your fastest run becomes a glowing <strong>Ghost</strong> you can race against!</p>
                 </article>

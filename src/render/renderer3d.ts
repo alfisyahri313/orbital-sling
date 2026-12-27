@@ -95,6 +95,15 @@ interface ShardVisual {
   phase: number;
 }
 
+interface MagnetVisual {
+  id: string;
+  group: THREE.Group;
+  body: THREE.Group;
+  ring: THREE.Mesh;
+  ringMat: THREE.MeshBasicMaterial;
+  phase: number;
+}
+
 interface GuideVisual {
   mesh: THREE.Mesh;
   mat: THREE.MeshBasicMaterial;
@@ -174,6 +183,7 @@ export class GameRenderer3D {
   private railVisuals: RailVisual[] = [];
   private boostRingVisuals: BoostRingVisual[] = [];
   private prismVisuals: PrismVisual[] = [];
+  private magnetVisuals: MagnetVisual[] = [];
   private shardVisuals: ShardVisual[] = [];
   private guideVisuals: GuideVisual[] = [];
   private dioramaBodies: DioramaBody[] = [];
@@ -207,6 +217,8 @@ export class GameRenderer3D {
   private droneAuraMesh: THREE.Mesh;
   private droneGroundRing: THREE.Mesh;
   private droneGroundRingMat: THREE.MeshBasicMaterial;
+  private droneMagnetRing: THREE.Mesh;
+  private droneMagnetRingMat: THREE.MeshBasicMaterial;
   private railFlareGroup = new THREE.Group();
   private railFlareMesh: THREE.Mesh;
   private railFlareMat: THREE.MeshBasicMaterial;
@@ -365,6 +377,8 @@ export class GameRenderer3D {
     this.droneAuraMesh = droneParts.auraMesh;
     this.droneGroundRing = droneParts.groundRing;
     this.droneGroundRingMat = droneParts.groundRingMat;
+    this.droneMagnetRing = droneParts.magnetRing;
+    this.droneMagnetRingMat = droneParts.magnetRingMat;
     this.railFlareMesh = droneParts.railFlareMesh;
     this.railFlareMat = droneParts.railFlareMat;
     this.scene.add(this.droneGroup);
@@ -492,6 +506,7 @@ export class GameRenderer3D {
     this.updateMagRails(sim);
     this.updateBoostRings(sim, decorTime);
     this.updatePrisms(sim, decorTime);
+    this.updateMagnets(sim, decorTime);
     this.updateShards(sim, decorTime);
     this.updateGuides(decorTime);
     this.updateFlowPath(sim);
@@ -664,7 +679,9 @@ export class GameRenderer3D {
   private updateCamera(sim: GameSimulation, dt: number): void {
     const camZ = this.computeCameraDistance(sim.camera.zoom);
 
-    const targetRoll = THREE.MathUtils.clamp(-sim.drone.vel.x / 28000, -0.032, 0.032);
+    const targetRoll = sim.drone.tether
+      ? 0
+      : THREE.MathUtils.clamp(-sim.drone.vel.x / 28000, -0.032, 0.032);
     this.smoothRoll += (targetRoll - this.smoothRoll) * Math.min(1, dt * 6);
 
     const shakeMag = sim.camera.shake;
@@ -768,6 +785,7 @@ export class GameRenderer3D {
     this.railVisuals = [];
     this.boostRingVisuals = [];
     this.prismVisuals = [];
+    this.magnetVisuals = [];
     this.shardVisuals = [];
     this.guideVisuals = [];
     this.dioramaBodies = [];
@@ -837,6 +855,9 @@ export class GameRenderer3D {
 
     // 7. Caged / Geode 3D Prism Targets
     this.buildPrisms3D(sim.prisms, theme);
+
+    // 7b. Floating 3D Horseshoe Magnet Pickups
+    this.buildMagnets3D(sim, theme);
 
     // 8. Spinning 3D Crystal Shards / Clay Star-Marbles
     this.buildShards3D(sim, theme);
@@ -2177,6 +2198,78 @@ export class GameRenderer3D {
     }
   }
 
+  private buildMagnets3D(sim: GameSimulation, theme: VisualThemeSpec): void {
+    const isClay = theme.materialStyle === 'clay';
+    const archGeo = new THREE.TorusGeometry(11, 4.2, 10, 18, Math.PI);
+    const legGeo = new THREE.CylinderGeometry(4.2, 4.2, 9, 10);
+    const tipGeo = new THREE.CylinderGeometry(4.4, 4.4, 4.5, 10);
+    const ringGeo = new THREE.RingGeometry(24, 29, 36);
+
+    const archMat = isClay
+      ? this.createClayMaterial(0xff5a5f, { emissive: 0xd9383a, emissiveIntensity: 0.25 })
+      : new THREE.MeshStandardMaterial({
+          color: 0xff3cac,
+          emissive: 0xff3cac,
+          emissiveIntensity: 0.75,
+          roughness: 0.25,
+          metalness: 0.45,
+        });
+    const tipMat = isClay
+      ? this.createClayMaterial(0xeef4ff, { emissive: 0x38e8ff, emissiveIntensity: 0.22 })
+      : new THREE.MeshStandardMaterial({
+          color: 0xe6fbff,
+          emissive: 0x38e8ff,
+          emissiveIntensity: 0.9,
+          roughness: 0.2,
+          metalness: 0.65,
+        });
+
+    sim.magnets.forEach((m, idx) => {
+      const group = new THREE.Group();
+      group.position.set(m.pos.x, -m.pos.y, 14);
+
+      const body = new THREE.Group();
+      const arch = new THREE.Mesh(archGeo, archMat);
+      body.add(arch);
+
+      const leftLeg = new THREE.Mesh(legGeo, archMat);
+      leftLeg.position.set(-11, -4.5, 0);
+      const rightLeg = new THREE.Mesh(legGeo, archMat);
+      rightLeg.position.set(11, -4.5, 0);
+      body.add(leftLeg, rightLeg);
+
+      const leftTip = new THREE.Mesh(tipGeo, tipMat);
+      leftTip.position.set(-11, -10.5, 0);
+      const rightTip = new THREE.Mesh(tipGeo, tipMat);
+      rightTip.position.set(11, -10.5, 0);
+      body.add(leftTip, rightTip);
+
+      body.scale.setScalar(1.05);
+      group.add(body);
+
+      const ringMat = new THREE.MeshBasicMaterial({
+        color: isClay ? 0xff9f6b : 0xff3cac,
+        transparent: true,
+        opacity: 0.48,
+        side: THREE.DoubleSide,
+        depthWrite: false,
+      });
+      const ring = new THREE.Mesh(ringGeo, ringMat);
+      ring.position.z = -4;
+      group.add(ring);
+
+      this.arenaGroup.add(group);
+      this.magnetVisuals.push({
+        id: m.id,
+        group,
+        body,
+        ring,
+        ringMat,
+        phase: idx * 1.4,
+      });
+    });
+  }
+
   private buildShards3D(sim: GameSimulation, theme: VisualThemeSpec): void {
     const isClay = theme.materialStyle === 'clay';
     const clayPalette = theme.palette.shardPalette;
@@ -2428,6 +2521,18 @@ export class GameRenderer3D {
     groundRing.position.z = -9.4;
     this.droneGroup.add(groundRing);
 
+    // Dynamic magnetic attraction field ring (subtle passive aura; bright pulsing magenta/gold when boosted)
+    const magnetRingMat = new THREE.MeshBasicMaterial({
+      color: 0x38e8ff,
+      transparent: true,
+      opacity: 0.1,
+      side: THREE.DoubleSide,
+      depthWrite: false,
+    });
+    const magnetRing = new THREE.Mesh(new THREE.RingGeometry(0.96, 1.0, 48), magnetRingMat);
+    magnetRing.position.z = -7.5;
+    this.droneGroup.add(magnetRing);
+
     // Rail-grind contact flare
     const railFlareMat = new THREE.MeshBasicMaterial({
       color: 0xffd166,
@@ -2454,6 +2559,8 @@ export class GameRenderer3D {
       auraMesh,
       groundRing,
       groundRingMat,
+      magnetRing,
+      magnetRingMat,
       railFlareMesh,
       railFlareMat,
     };
@@ -2951,6 +3058,26 @@ export class GameRenderer3D {
     }
   }
 
+  private updateMagnets(sim: GameSimulation, decorTime: number): void {
+    for (let i = 0; i < this.magnetVisuals.length; i++) {
+      const mv = this.magnetVisuals[i];
+      const magnet = sim.magnets[i];
+      if (!magnet || magnet.collected) {
+        mv.group.visible = false;
+        continue;
+      }
+      mv.group.visible = true;
+      const bob = Math.sin(decorTime * 3.1 + mv.phase) * 4;
+      mv.body.position.z = bob;
+      mv.body.rotation.y = decorTime * 1.6 + mv.phase;
+      mv.body.rotation.z = Math.sin(decorTime * 2.2 + mv.phase) * 0.22;
+
+      const pulse = 0.5 + 0.5 * Math.sin(sim.simTime * 5.2 + mv.phase);
+      mv.ring.scale.setScalar(0.92 + pulse * 0.34);
+      mv.ringMat.opacity = 0.28 + pulse * 0.28;
+    }
+  }
+
   private updateShards(sim: GameSimulation, decorTime: number): void {
     const map = new Map(sim.shards.map((s) => [s.id, s]));
     for (const sv of this.shardVisuals) {
@@ -3129,6 +3256,17 @@ export class GameRenderer3D {
     }
 
     this.droneGroundRing.position.z = -hoverZ + 0.6;
+    const magnetRange = sim.getEffectiveMagnetRange();
+    const magnetActive = d.magnetTimer > 0;
+    const magnetPulse = 0.5 + 0.5 * Math.sin(sim.simTime * (magnetActive ? 7.5 : 2.8));
+    this.droneMagnetRing.position.z = -hoverZ + 0.9;
+    this.droneMagnetRing.scale.setScalar(magnetRange);
+    this.droneMagnetRingMat.color.setHex(
+      magnetActive ? 0xff3cac : this.isClayTheme() ? 0xffe5a3 : 0x38e8ff
+    );
+    this.droneMagnetRingMat.opacity = magnetActive
+      ? 0.34 + magnetPulse * 0.2
+      : 0.08 + magnetPulse * 0.03;
     this.droneLight.position.set(d.pos.x, -d.pos.y, 42);
 
     if (d.railRide) {

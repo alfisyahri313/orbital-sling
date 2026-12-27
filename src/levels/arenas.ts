@@ -3,6 +3,7 @@ import type { ArenaDefinition, GuideChevron, Hub, MagRail, PrismTarget, Shard } 
 import {
   buildChamferedPerimeter,
   buildHubStation,
+  buildMagnetPickup,
   buildSplineRail,
   buildTransferShards,
   computeParTimeSec,
@@ -39,7 +40,7 @@ function assembleStations(
  * 1 · Solar Cradle (Clay Cosmos)
  * Welcoming Figure-8 orbital circuit with zero hazard walls.
  * Introduces consistent-radius orbiting, Mag-Rail entry, Capacitor overcharge,
- * tether-slice Prisms, and a smooth Boost Ring return loop.
+ * tether-slice Prisms, Magnet Pickups, and a smooth Boost Ring return loop.
  */
 function buildSolarCradle(): ArenaDefinition {
   const halfW = 1480;
@@ -161,6 +162,10 @@ function buildSolarCradle(): ArenaDefinition {
       { id: 'sc_br_east', pos: { x: 1090, y: 240 }, angle: (Math.PI * 3) / 4, radius: 42, boostSpeed: 1080 },
     ],
     prisms: assembled.prisms,
+    magnets: [
+      buildMagnetPickup('sc_mag_west', { x: -415, y: 0 }, 8),
+      buildMagnetPickup('sc_mag_top', { x: 0, y: -500 }, 8),
+    ],
     shards: assembled.shards,
     guides: assembled.guides,
     flowPath,
@@ -313,6 +318,10 @@ function buildSlipstreamFoundry(): ArenaDefinition {
       { id: 'sf_br_bot', pos: { x: 0, y: 440 }, angle: Math.PI, radius: 42, boostSpeed: 1120 },
     ],
     prisms: assembled.prisms,
+    magnets: [
+      buildMagnetPickup('sf_mag_wc', { x: -440, y: 0 }, 8),
+      buildMagnetPickup('sf_mag_ne', { x: 380, y: -520 }, 8),
+    ],
     shards: assembled.shards,
     guides: assembled.guides,
     flowPath,
@@ -320,7 +329,7 @@ function buildSlipstreamFoundry(): ArenaDefinition {
 }
 
 /**
- * 3 · Nebula Crucible (Neon Cyber)
+ * 3 · Nebula Crucible (Clay Cosmos)
  * High-tempo technical arena featuring chamfer-corner Hazard Spike walls
  * kept well clear of all hub orbits and the golden Master Flow Path.
  */
@@ -436,8 +445,8 @@ function buildNebulaCrucible(): ArenaDefinition {
   return {
     id: 'nebula-crucible',
     name: '3 · Nebula Crucible',
-    subtitle: 'Neon cyber gauntlet — spike-guarded corners, twin spline rails, and a 3-prism Capacitor Core',
-    themeId: 'neon-cyber',
+    subtitle: 'High-tempo gauntlet — spike-guarded corners, twin spline rails, and a 3-prism Capacitor Core',
+    themeId: 'clay-world',
     bounds,
     spawn,
     spawnAngle: -Math.PI / 4,
@@ -454,6 +463,10 @@ function buildNebulaCrucible(): ArenaDefinition {
       { id: 'nc_br_w', pos: { x: -1020, y: 0 }, angle: -Math.PI / 2, radius: 42, boostSpeed: 1160 },
     ],
     prisms: assembled.prisms,
+    magnets: [
+      buildMagnetPickup('nc_mag_top', { x: 0, y: -620 }, 8),
+      buildMagnetPickup('nc_mag_e', { x: 960, y: 0 }, 8),
+    ],
     shards: assembled.shards,
     guides: assembled.guides,
     flowPath,
