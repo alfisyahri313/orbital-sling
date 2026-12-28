@@ -93,6 +93,8 @@ export interface Shard {
   collected: boolean;
   collectAnim: number;
   value: number;
+  magnetized?: boolean;
+  magnetSpeed?: number;
 }
 
 export interface GuideChevron {
@@ -201,6 +203,36 @@ export interface SightlinePreview {
   apex: boolean;
 }
 
+export type DesiredPathStage =
+  | {
+      kind: 'hub';
+      hubId: string;
+      dir: 1 | -1;
+      entryAngle: number;
+      exitAngle: number;
+      label?: string;
+      fullOrbit?: boolean;
+    }
+  | {
+      kind: 'rail';
+      railId: string;
+      label?: string;
+    };
+
+export interface ReleaseGuidance {
+  hubId: string;
+  releasePoint: Vec2;
+  releaseAngle: number;
+  releaseDir: Vec2;
+  targetPoint: Vec2;
+  targetLabel: string;
+  angleToReleaseRad: number;
+  inWindow: boolean;
+  readiness: number;
+  finishHubStarsFirst: boolean;
+  remainingHubStars: number;
+}
+
 export interface ArenaDefinition {
   id: string;
   name: string;
@@ -217,9 +249,10 @@ export interface ArenaDefinition {
   boostRings: Omit<BoostRing, 'cooldown'>[];
   prisms: Omit<PrismTarget, 'destroyed' | 'hitFlash'>[];
   magnets?: Omit<MagnetPickup, 'collected'>[];
-  shards: Omit<Shard, 'collected' | 'collectAnim'>[];
+  shards: Omit<Shard, 'collected' | 'collectAnim' | 'magnetized' | 'magnetSpeed'>[];
   guides: GuideChevron[];
   flowPath?: Vec2[];
+  flowStages?: DesiredPathStage[];
 }
 
 export interface InputState {
@@ -235,6 +268,7 @@ export type PhaseStatus = 'ready' | 'playing' | 'cleared' | 'respawning';
 export interface SimulationCallbacks {
   onLatch?: (hubType: HubType) => void;
   onRelease?: (apex: boolean, speed: number) => void;
+  onReleaseWindowEnter?: () => void;
   onShard?: (combo: number) => void;
   onMagnetPickup?: () => void;
   onBumper?: (speed: number) => void;

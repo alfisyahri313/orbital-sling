@@ -105,6 +105,9 @@ export function deepCopyArena(arena: ArenaDefinition): ArenaDefinition {
     ...(arena.flowPath && arena.flowPath.length > 0
       ? { flowPath: arena.flowPath.map(cloneVec) }
       : {}),
+    ...(arena.flowStages && arena.flowStages.length > 0
+      ? { flowStages: arena.flowStages.map((st) => ({ ...st })) }
+      : {}),
   };
 }
 

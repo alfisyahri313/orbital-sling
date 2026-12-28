@@ -1,6 +1,13 @@
 import { closestPointOnSegment, dist, type Vec2 } from '../core/math';
+import {
+  computeHubToHubTangent,
+  computeHubToPointTangent,
+  computePointToHubTangent,
+  sampleOrbitArc,
+} from '../core/orbitMath';
 import type {
   ArenaDefinition,
+  DesiredPathStage,
   GuideChevron,
   Hub,
   HubType,
@@ -11,7 +18,8 @@ import type {
   WallSegment,
 } from '../core/types';
 
-export const SHARD_PALETTE = ['#38e8ff', '#7dffb3', '#ffd166', '#ff3cac', '#a78bfa'];
+export const STAR_COLOR = '#ffd93d';
+export const SHARD_PALETTE = [STAR_COLOR];
 
 export const ARENA_RULES = {
   MIN_ORBIT_RADIUS: 135,
@@ -23,6 +31,9 @@ export const ARENA_RULES = {
   MIN_WALL_SPAWN_CLEARANCE: 90,
   MIN_WALL_RAIL_CLEARANCE: 60,
   MIN_HAZARD_FLOW_CLEARANCE: 125,
+  MAX_SHARD_FLOW_DEVIATION: 28,
+  MAX_MAGNET_FLOW_DEVIATION: 28,
+  MIN_BUMPER_FLOW_CLEARANCE: 36,
   CRUISE_PAR_SPEED: 540,
 } as const;
 
@@ -95,6 +106,28 @@ export function buildChamferedPerimeter(
     segs.push({
       a,
       b,
+      kind: hazardEdgeIndices?.has(i) ? 'hazard' : 'safe',
+      spikeSide: 1,
+    });
+  }
+  return segs;
+}
+
+/**
+ * Builds a closed arbitrary-polygon arena perimeter with consistent inward spike orientation
+ * for clockwise vertices in screen/world coordinates (+Y down).
+ */
+export function buildPolygonPerimeter(
+  vertices: Vec2[],
+  hazardEdgeIndices?: Set<number>
+): WallSegment[] {
+  const segs: WallSegment[] = [];
+  for (let i = 0; i < vertices.length; i++) {
+    const a = vertices[i];
+    const b = vertices[(i + 1) % vertices.length];
+    segs.push({
+      a: { x: a.x, y: a.y },
+      b: { x: b.x, y: b.y },
       kind: hazardEdgeIndices?.has(i) ? 'hazard' : 'safe',
       spikeSide: 1,
     });
@@ -348,6 +381,216 @@ export function computeParTimeSec(flowPath: Vec2[], extraSec = 6): number {
   return Math.max(10, Math.round(totalLen / ARENA_RULES.CRUISE_PAR_SPEED + extraSec));
 }
 
+export interface FlowStageInput {
+  kind: 'hub';
+  hubId: string;
+  dir: 1 | -1;
+  label?: string;
+  fullOrbit?: boolean;
+}
+
+export interface FlowRailInput {
+  kind: 'rail';
+  railId: string;
+  label?: string;
+}
+
+export type FlowStageSpec = FlowStageInput | FlowRailInput;
+
+export interface FlowTransferSegment {
+  from: Vec2;
+  to: Vec2;
+  fromStageIdx: number;
+  toStageIdx: number;
+}
+
+/**
+ * Stitches an exact, physically flyable desired path from `spawn` through hub orbits,
+ * Mag-Rails, and exact common/point-to-circle tangents between every pair of stages.
+ */
+export function buildExactFlowPath(
+  spawn: Vec2,
+  hubs: Omit<Hub, 'charge' | 'pulseAnim'>[],
+  rails: MagRail[],
+  stageSpecs: FlowStageSpec[]
+): {
+  flowPath: Vec2[];
+  flowStages: DesiredPathStage[];
+  transferSegments: FlowTransferSegment[];
+  spawnAngle: number;
+} {
+  const hubMap = new Map(hubs.map((h) => [h.id, h]));
+  const railMap = new Map(rails.map((r) => [r.id, r]));
+
+  const flowPath: Vec2[] = [{ x: Math.round(spawn.x), y: Math.round(spawn.y) }];
+  const flowStages: DesiredPathStage[] = [];
+  const transferSegments: FlowTransferSegment[] = [];
+  let spawnAngle = 0;
+
+  if (stageSpecs.length === 0) {
+    return { flowPath, flowStages, transferSegments, spawnAngle };
+  }
+
+  const getHubR = (h: Omit<Hub, 'charge' | 'pulseAnim'>) => h.orbitRadius ?? ARENA_RULES.DEFAULT_ORBIT_RADIUS;
+
+  // Compute exact entry/exit points and angles for each stage transition
+  const entryAngles: number[] = new Array(stageSpecs.length).fill(0);
+  const exitAngles: number[] = new Array(stageSpecs.length).fill(0);
+  const entryPoints: Vec2[] = new Array(stageSpecs.length);
+  const exitPoints: Vec2[] = new Array(stageSpecs.length);
+
+  // Spawn -> Stage 0
+  const first = stageSpecs[0];
+  if (first.kind === 'rail') {
+    const rail = railMap.get(first.railId);
+    if (!rail || rail.points.length < 2) {
+      throw new Error(`Unknown or invalid rail "${first.railId}" in buildExactFlowPath`);
+    }
+    entryPoints[0] = rail.points[0];
+    exitPoints[0] = rail.points[rail.points.length - 1];
+    spawnAngle = Math.atan2(entryPoints[0].y - spawn.y, entryPoints[0].x - spawn.x);
+  } else {
+    const hub = hubMap.get(first.hubId);
+    if (!hub) {
+      throw new Error(`Unknown hub "${first.hubId}" in buildExactFlowPath`);
+    }
+    const r = getHubR(hub);
+    const tan = computePointToHubTangent(spawn, hub.pos, r, first.dir);
+    if (!tan || tan.arrivalAngle === undefined) {
+      throw new Error(`Could not compute spawn tangent to hub "${first.hubId}"`);
+    }
+    entryPoints[0] = tan.arrivalPoint;
+    entryAngles[0] = tan.arrivalAngle;
+    spawnAngle = Math.atan2(tan.arrivalPoint.y - spawn.y, tan.arrivalPoint.x - spawn.x);
+    transferSegments.push({
+      from: { x: Math.round(spawn.x), y: Math.round(spawn.y) },
+      to: { x: Math.round(tan.arrivalPoint.x), y: Math.round(tan.arrivalPoint.y) },
+      fromStageIdx: -1,
+      toStageIdx: 0,
+    });
+  }
+
+  // Pairwise transitions i -> i + 1
+  for (let i = 0; i < stageSpecs.length - 1; i++) {
+    const cur = stageSpecs[i];
+    const nxt = stageSpecs[i + 1];
+
+    if (cur.kind === 'rail' && nxt.kind === 'rail') {
+      const rA = railMap.get(cur.railId)!;
+      const rB = railMap.get(nxt.railId)!;
+      exitPoints[i] = rA.points[rA.points.length - 1];
+      entryPoints[i + 1] = rB.points[0];
+      transferSegments.push({
+        from: { ...exitPoints[i] },
+        to: { ...entryPoints[i + 1] },
+        fromStageIdx: i,
+        toStageIdx: i + 1,
+      });
+    } else if (cur.kind === 'rail' && nxt.kind === 'hub') {
+      const rA = railMap.get(cur.railId)!;
+      const hB = hubMap.get(nxt.hubId)!;
+      const railEnd = rA.points[rA.points.length - 1];
+      exitPoints[i] = railEnd;
+      const tan = computePointToHubTangent(railEnd, hB.pos, getHubR(hB), nxt.dir);
+      if (!tan || tan.arrivalAngle === undefined) {
+        throw new Error(`Could not compute rail "${cur.railId}" -> hub "${nxt.hubId}" tangent`);
+      }
+      entryPoints[i + 1] = tan.arrivalPoint;
+      entryAngles[i + 1] = tan.arrivalAngle;
+      transferSegments.push({
+        from: { ...railEnd },
+        to: { x: Math.round(tan.arrivalPoint.x), y: Math.round(tan.arrivalPoint.y) },
+        fromStageIdx: i,
+        toStageIdx: i + 1,
+      });
+    } else if (cur.kind === 'hub' && nxt.kind === 'rail') {
+      const hA = hubMap.get(cur.hubId)!;
+      const rB = railMap.get(nxt.railId)!;
+      const railStart = rB.points[0];
+      const tan = computeHubToPointTangent(hA.pos, getHubR(hA), cur.dir, railStart);
+      if (!tan) {
+        throw new Error(`Could not compute hub "${cur.hubId}" -> rail "${nxt.railId}" tangent`);
+      }
+      exitAngles[i] = tan.releaseAngle;
+      exitPoints[i] = tan.releasePoint;
+      entryPoints[i + 1] = railStart;
+      transferSegments.push({
+        from: { x: Math.round(tan.releasePoint.x), y: Math.round(tan.releasePoint.y) },
+        to: { ...railStart },
+        fromStageIdx: i,
+        toStageIdx: i + 1,
+      });
+    } else if (cur.kind === 'hub' && nxt.kind === 'hub') {
+      const hA = hubMap.get(cur.hubId)!;
+      const hB = hubMap.get(nxt.hubId)!;
+      const tan = computeHubToHubTangent(hA.pos, getHubR(hA), cur.dir, hB.pos, getHubR(hB), nxt.dir);
+      if (!tan || tan.arrivalAngle === undefined) {
+        throw new Error(`Could not compute hub "${cur.hubId}" -> hub "${nxt.hubId}" tangent`);
+      }
+      exitAngles[i] = tan.releaseAngle;
+      exitPoints[i] = tan.releasePoint;
+      entryAngles[i + 1] = tan.arrivalAngle;
+      entryPoints[i + 1] = tan.arrivalPoint;
+      transferSegments.push({
+        from: { x: Math.round(tan.releasePoint.x), y: Math.round(tan.releasePoint.y) },
+        to: { x: Math.round(tan.arrivalPoint.x), y: Math.round(tan.arrivalPoint.y) },
+        fromStageIdx: i,
+        toStageIdx: i + 1,
+      });
+    }
+  }
+
+  // Last stage exit if hub
+  const lastIdx = stageSpecs.length - 1;
+  const lastSpec = stageSpecs[lastIdx];
+  if (lastSpec.kind === 'hub') {
+    exitAngles[lastIdx] = entryAngles[lastIdx];
+  } else {
+    const lastRail = railMap.get(lastSpec.railId)!;
+    exitPoints[lastIdx] = lastRail.points[lastRail.points.length - 1];
+  }
+
+  // Stitch polyline + flowStages
+  for (let i = 0; i < stageSpecs.length; i++) {
+    const spec = stageSpecs[i];
+    if (spec.kind === 'rail') {
+      const rail = railMap.get(spec.railId)!;
+      for (const pt of rail.points) {
+        flowPath.push({ x: Math.round(pt.x), y: Math.round(pt.y) });
+      }
+      flowStages.push({
+        kind: 'rail',
+        railId: spec.railId,
+        ...(spec.label ? { label: spec.label } : {}),
+      });
+    } else {
+      const hub = hubMap.get(spec.hubId)!;
+      const r = getHubR(hub);
+      if (spec.fullOrbit) {
+        // Guaranteed full 360-degree revolution starting and ending at entry, then continuing to exit
+        const fullLoop = sampleOrbitArc(hub.pos, r, entryAngles[i], entryAngles[i], spec.dir, 6.2);
+        flowPath.push(...fullLoop);
+        const exitArc = sampleOrbitArc(hub.pos, r, entryAngles[i], exitAngles[i], spec.dir, 0.05);
+        flowPath.push(...exitArc.slice(1));
+      } else {
+        const arc = sampleOrbitArc(hub.pos, r, entryAngles[i], exitAngles[i], spec.dir);
+        flowPath.push(...arc);
+      }
+      flowStages.push({
+        kind: 'hub',
+        hubId: spec.hubId,
+        dir: spec.dir,
+        entryAngle: entryAngles[i],
+        exitAngle: exitAngles[i],
+        ...(spec.label ? { label: spec.label } : {}),
+        ...(spec.fullOrbit ? { fullOrbit: spec.fullOrbit } : {}),
+      });
+    }
+  }
+
+  return { flowPath, flowStages, transferSegments, spawnAngle };
+}
+
 function segmentsIntersect(a: Vec2, b: Vec2, c: Vec2, d: Vec2): boolean {
   const orient = (p: Vec2, q: Vec2, r: Vec2) => (q.x - p.x) * (r.y - p.y) - (q.y - p.y) * (r.x - p.x);
   const onSeg = (p: Vec2, q: Vec2, r: Vec2) =>
@@ -536,6 +779,47 @@ export function validateArenaRules(arena: ArenaDefinition): string[] {
     }
     if (!Number.isFinite(m.durationSec) || m.durationSec <= 0) {
       errors.push(`[${arena.id}] Magnet "${m.id}" must have positive durationSec.`);
+    }
+  }
+
+  // Rule 8: Every star and magnet must sit strictly on the desired flowPath (no orphan items in empty space)
+  const minDistToFlowPath = (pt: Vec2): number => {
+    if (fp.length < 2) return Infinity;
+    let bestSq = Infinity;
+    for (let i = 0; i < fp.length - 1; i++) {
+      const cp = closestPointOnSegment(pt, fp[i], fp[i + 1]);
+      if (cp.distSq < bestSq) bestSq = cp.distSq;
+    }
+    return Math.sqrt(bestSq);
+  };
+
+  if (fp.length >= 2) {
+    for (const s of arena.shards) {
+      const d = minDistToFlowPath(s.pos);
+      if (d > ARENA_RULES.MAX_SHARD_FLOW_DEVIATION) {
+        errors.push(
+          `[${arena.id}] Star "${s.id}" sits ${Math.round(d)}px off flowPath (max ${ARENA_RULES.MAX_SHARD_FLOW_DEVIATION}px).`
+        );
+      }
+    }
+    for (const m of arena.magnets ?? []) {
+      const d = minDistToFlowPath(m.pos);
+      if (d > ARENA_RULES.MAX_MAGNET_FLOW_DEVIATION) {
+        errors.push(
+          `[${arena.id}] Magnet "${m.id}" sits ${Math.round(d)}px off flowPath (max ${ARENA_RULES.MAX_MAGNET_FLOW_DEVIATION}px).`
+        );
+      }
+    }
+
+    // Rule 9: Bumpers must stay clear of the desired flowPath
+    for (const bmp of arena.bumpers) {
+      const d = minDistToFlowPath(bmp.pos);
+      const minClear = bmp.radius + ARENA_RULES.MIN_BUMPER_FLOW_CLEARANCE;
+      if (d < minClear) {
+        errors.push(
+          `[${arena.id}] Bumper "${bmp.id}" blocks flowPath (${Math.round(d)}px < ${minClear}px).`
+        );
+      }
     }
   }
 

@@ -185,6 +185,7 @@ export class GameRenderer3D {
   private shardVisuals: ShardVisual[] = [];
   private guideVisuals: GuideVisual[] = [];
   private dioramaBodies: DioramaBody[] = [];
+  private flowPathGroup = new THREE.Group();
   private flowPathPoints: Vec2[] = [];
   private flowPathCumLens: number[] = [];
   private flowPathTotalLen = 0;
@@ -238,6 +239,18 @@ export class GameRenderer3D {
   private sightHitMarker: THREE.Mesh;
   private sightHitMarkerMat: THREE.MeshBasicMaterial;
   private sightHazardCross: THREE.LineSegments;
+
+  // Dynamic Hub Release Helper (glowing exit window arc, directional gate, tangent ray)
+  private releaseHelperGroup = new THREE.Group();
+  private releaseArcGeo: THREE.BufferGeometry;
+  private releaseArcMat: THREE.LineBasicMaterial;
+  private releaseArcRibbon: THREE.Mesh;
+  private releaseArcRibbonMat: THREE.MeshBasicMaterial;
+  private releaseGateMesh: THREE.Mesh;
+  private releaseGateMat: THREE.MeshBasicMaterial;
+  private releaseRayLine: THREE.Line;
+  private releaseRayGeo: THREE.BufferGeometry;
+  private releaseRayMat: THREE.LineDashedMaterial;
 
   // Dynamic puffy clay cloud trail
   private clayTrailInst: THREE.InstancedMesh;
@@ -319,8 +332,8 @@ export class GameRenderer3D {
     this.clayBumpTex = this.createClayBumpTexture();
 
     // Shared reusable geometries
-    this.sharedClayShardGeo = createClayStarGeometry(17, 8, 5.5);
-    this.sharedShardHaloGeo = new THREE.RingGeometry(15, 22, 24);
+    this.sharedClayShardGeo = createClayStarGeometry(24, 11.2, 7.5);
+    this.sharedShardHaloGeo = new THREE.RingGeometry(22, 31, 28);
     this.sharedChevronGeo = this.createChevronGeometry(10, 12, 3.2);
     this.sharedClayChevronGeo = this.createClayChevronGeometry(9.5, 11.5, 3.8);
     this.sharedGuideGeo = this.createChevronGeometry(7, 8, 2.2);
@@ -382,6 +395,18 @@ export class GameRenderer3D {
     this.sightHitMarkerMat = sightParts.hitMarkerMat;
     this.sightHazardCross = sightParts.hazardCross;
     this.scene.add(this.sightlineGroup);
+
+    const releaseParts = this.createReleaseHelperVisuals();
+    this.releaseArcGeo = releaseParts.arcGeo;
+    this.releaseArcMat = releaseParts.arcMat;
+    this.releaseArcRibbon = releaseParts.arcRibbon;
+    this.releaseArcRibbonMat = releaseParts.arcRibbonMat;
+    this.releaseGateMesh = releaseParts.gateMesh;
+    this.releaseGateMat = releaseParts.gateMat;
+    this.releaseRayLine = releaseParts.rayLine;
+    this.releaseRayGeo = releaseParts.rayGeo;
+    this.releaseRayMat = releaseParts.rayMat;
+    this.scene.add(this.releaseHelperGroup);
 
     const clayTrailParts = this.createClayTrailVisuals();
     this.clayTrailInst = clayTrailParts.inst;
@@ -478,6 +503,7 @@ export class GameRenderer3D {
     this.updateDrone(sim, dt);
     this.updateTether(sim);
     this.updateSightline(sim);
+    this.updateReleaseHelper(sim);
     this.updateTrail(sim);
     this.updateRings(sim);
     this.updateParticles(sim);
@@ -510,6 +536,7 @@ export class GameRenderer3D {
     this.disposeObjectTree(this.droneGroup);
     this.disposeObjectTree(this.tetherGroup);
     this.disposeObjectTree(this.sightlineGroup);
+    this.disposeObjectTree(this.releaseHelperGroup);
     this.disposeObjectTree(this.recoveryBeaconGroup);
     this.disposeObjectTree(this.ghostGroup);
 
@@ -740,6 +767,7 @@ export class GameRenderer3D {
     this.shardVisuals = [];
     this.guideVisuals = [];
     this.dioramaBodies = [];
+    this.flowPathGroup.clear();
     this.flowPathPoints = [];
     this.flowPathCumLens = [];
     this.flowPathTotalLen = 0;
@@ -774,8 +802,8 @@ export class GameRenderer3D {
     // 1. Deep space sculpted 3D Clay Cosmos diorama
     this.buildClaySpaceDiorama(sim, theme);
 
-    // 1b. Master Golden Flow Path gently beneath gameplay plane (Z = -18)
-    this.buildFlowPath3D(sim.arena.flowPath, theme);
+    // 1b. Desired Path guide (luminous 3D track, chevrons, tangent markers, gliding beads)
+    this.buildFlowPath3D(sim);
 
     // 2. Sculpted 3D Clay Walls & Spikes
     this.buildClayWalls3D(sim.walls, theme);
@@ -798,14 +826,15 @@ export class GameRenderer3D {
     // 7b. Floating 3D Horseshoe Magnet Pickups
     this.buildMagnets3D(sim, theme);
 
-    // 8. Spinning 3D Crystal Shards / Clay Star-Marbles
+    // 8. Spinning 3D Golden Clay Stars
     this.buildShards3D(sim, theme);
 
     // 9. 3D Guide Chevrons
     this.buildGuides3D(sim, theme);
   }
 
-  private buildFlowPath3D(flowPath: Vec2[] | undefined, theme: VisualThemeSpec): void {
+  private buildFlowPath3D(sim: GameSimulation): void {
+    const flowPath = sim.arena.flowPath;
     if (!flowPath || flowPath.length < 2) return;
 
     const cumLens: number[] = [0];
@@ -820,38 +849,115 @@ export class GameRenderer3D {
     this.flowPathCumLens = cumLens;
     this.flowPathTotalLen = totalLen;
 
-    const isClay = theme.materialStyle === 'clay';
-    const pathColor = isClay ? 0xffd54f : 0xffd166;
-    const linePts = flowPath.map((pt) => new THREE.Vector3(pt.x, -pt.y, -18));
-    const lineGeo = new THREE.BufferGeometry().setFromPoints(linePts);
+    this.flowPathGroup = new THREE.Group();
+    this.flowPathGroup.visible = sim.showDesiredPath;
+
+    // 1. Crisp 3D translucent mint-gold tube along the exact desired trajectory at Z = -2
+    const pathPts3D = flowPath.map((pt) => new THREE.Vector3(pt.x, -pt.y, -2));
+    const tubeMat = new THREE.MeshBasicMaterial({
+      color: 0x7dffb3,
+      transparent: true,
+      opacity: 0.42,
+      blending: THREE.AdditiveBlending,
+      depthWrite: false,
+    });
+    const curve = new THREE.CatmullRomCurve3(pathPts3D, false, 'centripetal', 0.15);
+    const tubeSegs = Math.min(360, Math.max(48, Math.floor(totalLen / 32)));
+    const tubeMesh = new THREE.Mesh(new THREE.TubeGeometry(curve, tubeSegs, 3.0, 6, false), tubeMat);
+    this.flowPathGroup.add(tubeMesh);
+
+    // Crisp bright centerline dashed overlay slightly above tube
+    const lineGeo = new THREE.BufferGeometry().setFromPoints(
+      flowPath.map((pt) => new THREE.Vector3(pt.x, -pt.y, -0.5))
+    );
     const lineMat = new THREE.LineDashedMaterial({
-      color: pathColor,
-      dashSize: 24,
+      color: 0xffdf6b,
+      dashSize: 28,
       gapSize: 22,
       transparent: true,
-      opacity: isClay ? 0.3 : 0.24,
+      opacity: 0.68,
       depthWrite: false,
     });
     const flowLine = new THREE.Line(lineGeo, lineMat);
     flowLine.computeLineDistances();
-    this.arenaGroup.add(flowLine);
+    this.flowPathGroup.add(flowLine);
 
-    // Gentle pulsing golden flow beads gliding continuously along the trajectory at Z = -16.5
-    const beadCount = 12;
-    const beadGeo = new THREE.SphereGeometry(isClay ? 5.2 : 4.2, 8, 6);
-    this.flowBeadMat = new THREE.MeshBasicMaterial({
-      color: isClay ? 0xffe082 : 0xffd166,
+    // 2. Directional chevrons every ~150px along the path so flow direction is unmistakable
+    const chevMat = new THREE.MeshBasicMaterial({
+      color: 0x7dffb3,
       transparent: true,
-      opacity: isClay ? 0.58 : 0.52,
+      opacity: 0.72,
+      side: THREE.DoubleSide,
+      depthWrite: false,
+    });
+    const chevSpacing = 155;
+    const chevCount = Math.floor(totalLen / chevSpacing);
+    for (let i = 1; i < chevCount; i++) {
+      const s = this.sampleRailAtDist(flowPath, cumLens, i * chevSpacing);
+      const chev = new THREE.Mesh(this.sharedGuideGeo, chevMat);
+      chev.scale.set(1.25, 1.25, 1);
+      chev.position.set(s.x, -s.y, -0.8);
+      chev.rotation.z = -s.angle;
+      this.flowPathGroup.add(chev);
+    }
+
+    // 3. Glowing hub entry/exit tangent markers so placement can be inspected visually
+    const stages = sim.arena.flowStages ?? [];
+    if (stages.length > 0) {
+      const entryMarkerGeo = new THREE.RingGeometry(8, 12, 18);
+      const entryMarkerMat = new THREE.MeshBasicMaterial({
+        color: 0x38e8ff,
+        transparent: true,
+        opacity: 0.7,
+        side: THREE.DoubleSide,
+        depthWrite: false,
+      });
+      const exitMarkerGeo = new THREE.RingGeometry(10, 14.5, 18);
+      const exitMarkerMat = new THREE.MeshBasicMaterial({
+        color: 0x7dffb3,
+        transparent: true,
+        opacity: 0.8,
+        side: THREE.DoubleSide,
+        depthWrite: false,
+      });
+      const hubMap = new Map(sim.hubs.map((h) => [h.id, h]));
+      for (const st of stages) {
+        if (st.kind !== 'hub') continue;
+        const h = hubMap.get(st.hubId);
+        if (!h) continue;
+        const r = h.orbitRadius ?? 165;
+        const ex = h.pos.x + Math.cos(st.entryAngle) * r;
+        const ey = h.pos.y + Math.sin(st.entryAngle) * r;
+        const entryRing = new THREE.Mesh(entryMarkerGeo, entryMarkerMat);
+        entryRing.position.set(ex, -ey, 0.2);
+        this.flowPathGroup.add(entryRing);
+
+        const rx = h.pos.x + Math.cos(st.exitAngle) * r;
+        const ry = h.pos.y + Math.sin(st.exitAngle) * r;
+        const exitRing = new THREE.Mesh(exitMarkerGeo, exitMarkerMat);
+        exitRing.position.set(rx, -ry, 0.4);
+        this.flowPathGroup.add(exitRing);
+      }
+    }
+
+    // 4. Pulsing golden flow beads gliding continuously along the trajectory
+    const beadCount = 14;
+    const beadGeo = new THREE.SphereGeometry(6.2, 8, 6);
+    this.flowBeadMat = new THREE.MeshBasicMaterial({
+      color: 0xffe082,
+      transparent: true,
+      opacity: 0.82,
       blending: THREE.AdditiveBlending,
       depthWrite: false,
     });
     for (let i = 0; i < beadCount; i++) {
       const bead = new THREE.Mesh(beadGeo, this.flowBeadMat);
-      bead.position.z = -16.5;
-      this.arenaGroup.add(bead);
+      bead.position.z = 0.6;
+      this.flowPathGroup.add(bead);
       this.flowBeads.push(bead);
     }
+
+    this.arenaGroup.add(this.flowPathGroup);
   }
 
   private buildClaySpaceDiorama(sim: GameSimulation, theme: VisualThemeSpec): void {
@@ -2037,37 +2143,36 @@ export class GameRenderer3D {
     });
   }
 
-  private buildShards3D(sim: GameSimulation, theme: VisualThemeSpec): void {
-    const clayPalette = theme.palette.shardPalette;
+  private buildShards3D(sim: GameSimulation, _theme: VisualThemeSpec): void {
+    const starColor = '#ffd93d';
+    const matKey = `clay-star:${starColor}`;
+    let mat = this.sharedShardMats.get(matKey);
+    if (!mat) {
+      mat = this.createClayMaterial(starColor, {
+        emissive: 0xffb703,
+        emissiveIntensity: 0.56,
+        roughness: 0.52,
+        metalness: 0.08,
+      });
+      this.sharedShardMats.set(matKey, mat);
+    }
 
     for (let i = 0; i < sim.shards.length; i++) {
       const s = sim.shards[i];
-      const shardColor = clayPalette[i % clayPalette.length];
-      const matKey = `clay:${shardColor.toLowerCase()}`;
-      let mat = this.sharedShardMats.get(matKey);
-      if (!mat) {
-        mat = this.createClayMaterial(shardColor, {
-          emissiveIntensity: 0.44,
-          roughness: 0.68,
-          metalness: 0.04,
-        });
-        this.sharedShardMats.set(matKey, mat);
-      }
-
       const mesh = new THREE.Mesh(this.sharedClayShardGeo, mat);
-      mesh.position.set(s.pos.x, -s.pos.y, 12);
+      mesh.position.set(s.pos.x, -s.pos.y, 13);
       this.arenaGroup.add(mesh);
 
       const haloMat = new THREE.MeshBasicMaterial({
-        color: shardColor,
+        color: 0xffe875,
         transparent: true,
-        opacity: 0.45,
+        opacity: 0.56,
         side: THREE.DoubleSide,
         blending: THREE.AdditiveBlending,
         depthWrite: false,
       });
       const halo = new THREE.Mesh(this.sharedShardHaloGeo, haloMat);
-      halo.position.set(s.pos.x, -s.pos.y, 1.0);
+      halo.position.set(s.pos.x, -s.pos.y, 1.2);
       this.arenaGroup.add(halo);
 
       this.shardVisuals.push({
@@ -2331,6 +2436,61 @@ export class GameRenderer3D {
     this.sightlineGroup.visible = false;
 
     return { mainLine, mainGeo, mainMat, bounceLine, bounceGeo, bounceMat, hitMarker, hitMarkerMat, hazardCross };
+  }
+
+  private createReleaseHelperVisuals() {
+    // 1. Highlighted orbit arc spanning the release window
+    const arcPts = new Float32Array(25 * 3);
+    const arcGeo = new THREE.BufferGeometry();
+    arcGeo.setAttribute('position', new THREE.BufferAttribute(arcPts, 3));
+    const arcMat = new THREE.LineBasicMaterial({
+      color: 0x7dffb3,
+      transparent: true,
+      opacity: 0.9,
+      depthWrite: false,
+    });
+    const arcLine = new THREE.Line(arcGeo, arcMat);
+
+    // 2. Soft additive ribbon ring marker right at the release gate
+    const arcRibbonMat = new THREE.MeshBasicMaterial({
+      color: 0x7dffb3,
+      transparent: true,
+      opacity: 0.36,
+      blending: THREE.AdditiveBlending,
+      side: THREE.DoubleSide,
+      depthWrite: false,
+    });
+    const arcRibbon = new THREE.Mesh(new THREE.RingGeometry(18, 28, 24), arcRibbonMat);
+    arcRibbon.position.z = 5;
+
+    // 3. Directional release gate chevron pointing straight along the exit tangent
+    const gateMat = new THREE.MeshBasicMaterial({
+      color: 0x7dffb3,
+      transparent: true,
+      opacity: 0.95,
+      side: THREE.DoubleSide,
+      depthWrite: false,
+    });
+    const gateMesh = new THREE.Mesh(this.createChevronGeometry(24, 15, 6), gateMat);
+    gateMesh.position.z = 11;
+
+    // 4. Dashed exit trajectory ray from releasePoint -> targetPoint
+    const rayGeo = new THREE.BufferGeometry();
+    rayGeo.setAttribute('position', new THREE.BufferAttribute(new Float32Array(6), 3));
+    const rayMat = new THREE.LineDashedMaterial({
+      color: 0x7dffb3,
+      dashSize: 16,
+      gapSize: 12,
+      transparent: true,
+      opacity: 0.72,
+      depthWrite: false,
+    });
+    const rayLine = new THREE.Line(rayGeo, rayMat);
+
+    this.releaseHelperGroup.add(arcLine, arcRibbon, gateMesh, rayLine);
+    this.releaseHelperGroup.visible = false;
+
+    return { arcGeo, arcMat, arcRibbon, arcRibbonMat, gateMesh, gateMat, rayLine, rayGeo, rayMat };
   }
 
   private createClayTrailVisuals() {
@@ -2722,17 +2882,18 @@ export class GameRenderer3D {
       sv.mesh.visible = true;
       sv.halo.visible = true;
 
-      const bob = Math.sin(decorTime * 4.2 + sv.phase) * 4.5;
-      sv.mesh.position.set(s.pos.x, -s.pos.y, 12 + bob);
-      sv.mesh.rotation.z = decorTime * 1.35 + sv.phase;
-      sv.mesh.rotation.y = Math.sin(decorTime * 2.2 + sv.phase) * 0.45;
-      sv.mesh.rotation.x = Math.cos(decorTime * 1.8 + sv.phase) * 0.2;
+      const isHoming = Boolean(s.magnetized);
+      const bob = isHoming ? 0 : Math.sin(decorTime * 4.2 + sv.phase) * 4.5;
+      sv.mesh.position.set(s.pos.x, -s.pos.y, (isHoming ? 15 : 13) + bob);
+      sv.mesh.rotation.z = (isHoming ? sim.simTime * 8.5 : decorTime * 1.35) + sv.phase;
+      sv.mesh.rotation.y = Math.sin((isHoming ? sim.simTime * 5 : decorTime * 2.2) + sv.phase) * 0.4;
+      sv.mesh.rotation.x = Math.cos(decorTime * 1.8 + sv.phase) * 0.18;
 
-      const starPulse = 1.0 + 0.08 * Math.sin(decorTime * 3.5 + sv.phase);
+      const starPulse = (isHoming ? 1.14 : 1.0) + 0.08 * Math.sin(decorTime * 3.5 + sv.phase);
       sv.mesh.scale.setScalar(starPulse);
 
-      sv.halo.position.set(s.pos.x, -s.pos.y, 1.0);
-      const haloPulse = 0.94 + 0.16 * Math.sin(decorTime * 4.2 + sv.phase);
+      sv.halo.position.set(s.pos.x, -s.pos.y, 1.2);
+      const haloPulse = (isHoming ? 1.18 : 0.94) + 0.16 * Math.sin(decorTime * 4.2 + sv.phase);
       sv.halo.scale.set(haloPulse, haloPulse, 1);
     }
   }
@@ -2744,21 +2905,22 @@ export class GameRenderer3D {
   }
 
   private updateFlowPath(sim: GameSimulation): void {
-    if (this.flowBeads.length === 0 || this.flowPathTotalLen < 8) return;
+    this.flowPathGroup.visible = sim.showDesiredPath;
+    if (!sim.showDesiredPath || this.flowBeads.length === 0 || this.flowPathTotalLen < 8) return;
     const count = this.flowBeads.length;
     const spacing = this.flowPathTotalLen / count;
-    const offset = (sim.simTime * 165) % spacing;
+    const offset = (sim.simTime * 175) % spacing;
 
     for (let i = 0; i < count; i++) {
       const d = (offset + i * spacing) % this.flowPathTotalLen;
       const s = this.sampleRailAtDist(this.flowPathPoints, this.flowPathCumLens, d);
-      const pulse = 0.85 + 0.35 * Math.sin(sim.simTime * 4.5 + i * 0.9);
+      const pulse = 0.9 + 0.35 * Math.sin(sim.simTime * 4.5 + i * 0.9);
       const bead = this.flowBeads[i];
-      bead.position.set(s.x, -s.y, -16.5);
+      bead.position.set(s.x, -s.y, 0.6);
       bead.scale.setScalar(pulse);
     }
     if (this.flowBeadMat) {
-      this.flowBeadMat.opacity = 0.42 + 0.16 * Math.sin(sim.simTime * 3.2);
+      this.flowBeadMat.opacity = 0.65 + 0.22 * Math.sin(sim.simTime * 3.2);
     }
   }
 
@@ -2868,16 +3030,16 @@ export class GameRenderer3D {
 
     this.droneGroundRing.position.z = -hoverZ + 0.6;
     const magnetRange = sim.getEffectiveMagnetRange();
-    const magnetActive = d.magnetTimer > 0;
-    const magnetPulse = 0.5 + 0.5 * Math.sin(sim.simTime * (magnetActive ? 7.5 : 2.8));
-    this.droneMagnetRing.position.z = -hoverZ + 0.9;
-    this.droneMagnetRing.scale.setScalar(magnetRange);
-    this.droneMagnetRingMat.color.setHex(
-      magnetActive ? 0xff3cac : this.isClayTheme() ? 0xffe5a3 : 0x38e8ff
-    );
-    this.droneMagnetRingMat.opacity = magnetActive
-      ? 0.34 + magnetPulse * 0.2
-      : 0.08 + magnetPulse * 0.03;
+    if (magnetRange > 0) {
+      const magnetPulse = 0.5 + 0.5 * Math.sin(sim.simTime * 7.5);
+      this.droneMagnetRing.visible = true;
+      this.droneMagnetRing.position.z = -hoverZ + 0.9;
+      this.droneMagnetRing.scale.setScalar(magnetRange);
+      this.droneMagnetRingMat.color.setHex(0xff3cac);
+      this.droneMagnetRingMat.opacity = 0.34 + magnetPulse * 0.2;
+    } else {
+      this.droneMagnetRing.visible = false;
+    }
     this.droneLight.position.set(d.pos.x, -d.pos.y, 42);
 
     if (d.railRide) {
@@ -2998,14 +3160,17 @@ export class GameRenderer3D {
     mainPos.needsUpdate = true;
     this.sightMainLine.computeLineDistances();
 
+    const inReleaseCue = Boolean(
+      sim.releaseGuidance?.inWindow && !sim.releaseGuidance.finishHubStarsFirst
+    );
     this.sightMainMat.color.set(
-      sl.apex
+      inReleaseCue
+        ? '#7dffb3'
+        : sl.apex
         ? p.tetherApex
         : sl.hitKind === 'hazard'
         ? p.hazardSpike
-        : this.isClayTheme()
-        ? '#fff1d6'
-        : '#e1f4ff'
+        : '#fff1d6'
     );
 
     if (sl.bounceEnd) {
@@ -3031,6 +3196,63 @@ export class GameRenderer3D {
       this.sightHitMarker.visible = false;
       this.sightHazardCross.visible = false;
     }
+  }
+
+  private updateReleaseHelper(sim: GameSimulation): void {
+    const rg = sim.releaseGuidance;
+    const tether = sim.drone.tether;
+    if (!rg || !tether || !sim.drone.alive) {
+      this.releaseHelperGroup.visible = false;
+      return;
+    }
+
+    const hub = sim.hubs.find((h) => h.id === rg.hubId);
+    if (!hub) {
+      this.releaseHelperGroup.visible = false;
+      return;
+    }
+
+    this.releaseHelperGroup.visible = true;
+    const isNow = rg.inWindow && !rg.finishHubStarsFirst;
+    const pulse = 0.5 + 0.5 * Math.sin(sim.simTime * (isNow ? 16 : 6.5));
+    const accentHex = isNow ? 0x7dffb3 : rg.finishHubStarsFirst ? 0xffd93d : 0x56f0b0;
+
+    // 1. Update orbit release window arc (+-15 deg around releaseAngle)
+    const halfWin = (15 * Math.PI) / 180;
+    const posAttr = this.releaseArcGeo.getAttribute('position') as THREE.BufferAttribute;
+    const segs = 24;
+    for (let i = 0; i <= segs; i++) {
+      const a = rg.releaseAngle - halfWin + (halfWin * 2 * i) / segs;
+      posAttr.setXYZ(i, hub.pos.x + Math.cos(a) * tether.radius, -(hub.pos.y + Math.sin(a) * tether.radius), 5.5);
+    }
+    posAttr.needsUpdate = true;
+    this.releaseArcMat.color.setHex(accentHex);
+    this.releaseArcMat.opacity = isNow ? 1.0 : rg.finishHubStarsFirst ? 0.5 : 0.78;
+
+    // 2. Highlight ring ribbon at release point
+    this.releaseArcRibbon.position.set(rg.releasePoint.x, -rg.releasePoint.y, 5);
+    const ringScale = isNow ? 1.15 + pulse * 0.35 : 0.85 + rg.readiness * 0.25 + pulse * 0.1;
+    this.releaseArcRibbon.scale.setScalar(ringScale);
+    this.releaseArcRibbonMat.color.setHex(accentHex);
+    this.releaseArcRibbonMat.opacity = isNow ? 0.55 + pulse * 0.28 : rg.finishHubStarsFirst ? 0.2 : 0.32;
+
+    // 3. Directional chevron gate oriented along releaseDir
+    const exitAngle = Math.atan2(rg.releaseDir.y, rg.releaseDir.x);
+    this.releaseGateMesh.position.set(rg.releasePoint.x, -rg.releasePoint.y, 11);
+    this.releaseGateMesh.rotation.z = -exitAngle;
+    const gateScale = isNow ? 1.2 + pulse * 0.25 : 0.9 + rg.readiness * 0.16;
+    this.releaseGateMesh.scale.setScalar(gateScale);
+    this.releaseGateMat.color.setHex(isNow ? 0xffffff : accentHex);
+    this.releaseGateMat.opacity = isNow ? 1.0 : rg.finishHubStarsFirst ? 0.55 : 0.85;
+
+    // 4. Dashed tangent trajectory ray to targetPoint
+    const rayPos = this.releaseRayGeo.getAttribute('position') as THREE.BufferAttribute;
+    rayPos.setXYZ(0, rg.releasePoint.x, -rg.releasePoint.y, 4.5);
+    rayPos.setXYZ(1, rg.targetPoint.x, -rg.targetPoint.y, 4.5);
+    rayPos.needsUpdate = true;
+    this.releaseRayLine.computeLineDistances();
+    this.releaseRayMat.color.setHex(accentHex);
+    this.releaseRayMat.opacity = isNow ? 0.92 : rg.finishHubStarsFirst ? 0.32 : 0.58;
   }
 
   private updateTrail(sim: GameSimulation): void {
@@ -3121,7 +3343,76 @@ export class GameRenderer3D {
     this.drawFloatingTexts2D(sim);
     this.drawLastShardPointers2D(sim);
     this.drawRecoveryPointer2D(sim);
+    this.drawReleaseHelper2D(sim);
     this.drawMinimap2D(sim);
+  }
+
+  private drawReleaseHelper2D(sim: GameSimulation): void {
+    const rg = sim.releaseGuidance;
+    if (!rg || !sim.drone.tether || !sim.drone.alive) return;
+
+    const gateProj = this.projectWorldToScreen(rg.releasePoint.x, rg.releasePoint.y, 16);
+    if (!gateProj.visible) return;
+
+    const ctx = this.overlayCtx;
+    const isNow = rg.inWindow && !rg.finishHubStarsFirst;
+    const pulse = 0.5 + 0.5 * Math.sin(sim.simTime * (isNow ? 16 : 6.5));
+
+    const drawPill = (x: number, y: number, text: string, color: string, fill: string) => {
+      ctx.save();
+      ctx.font = '800 11px Consolas, monospace';
+      const tw = ctx.measureText(text).width;
+      const pw = tw + 16;
+      const ph = 20;
+      ctx.fillStyle = fill;
+      ctx.strokeStyle = color;
+      ctx.lineWidth = 1.8;
+      ctx.shadowColor = color;
+      ctx.shadowBlur = isNow ? 12 : 5;
+      ctx.beginPath();
+      ctx.roundRect(x - pw / 2, y - ph / 2, pw, ph, 10);
+      ctx.fill();
+      ctx.stroke();
+      ctx.shadowBlur = 0;
+      ctx.fillStyle = color;
+      ctx.textAlign = 'center';
+      ctx.textBaseline = 'middle';
+      ctx.fillText(text, x, y + 0.5);
+      ctx.restore();
+    };
+
+    // Closing timing ring around release gate as the player approaches
+    if (rg.readiness > 0.12 && !rg.finishHubStarsFirst) {
+      ctx.save();
+      const ringR = isNow ? 22 + pulse * 6 : 20 + (1 - rg.readiness) * 26;
+      ctx.strokeStyle = isNow ? '#7dffb3' : 'rgba(125, 255, 179, 0.72)';
+      ctx.lineWidth = isNow ? 3.2 : 2.0;
+      ctx.beginPath();
+      ctx.arc(gateProj.x, gateProj.y, ringR, 0, Math.PI * 2);
+      ctx.stroke();
+      ctx.restore();
+    }
+
+    if (isNow) {
+      drawPill(gateProj.x, gateProj.y - 30, `RELEASE! → ${rg.targetLabel}`, '#0b2218', '#7dffb3');
+    } else if (rg.finishHubStarsFirst) {
+      const hub = sim.hubs.find((h) => h.id === rg.hubId);
+      if (hub) {
+        const hp = this.projectWorldToScreen(hub.pos.x, hub.pos.y, 26);
+        if (hp.visible) {
+          drawPill(
+            hp.x,
+            hp.y - 36,
+            `SWEEP ${rg.remainingHubStars}★`,
+            '#ffd93d',
+            'rgba(28, 18, 26, 0.88)'
+          );
+        }
+      }
+      drawPill(gateProj.x, gateProj.y - 26, `EXIT → ${rg.targetLabel}`, '#ffe082', 'rgba(28, 18, 26, 0.78)');
+    } else if (rg.readiness > 0.15) {
+      drawPill(gateProj.x, gateProj.y - 28, `READY → ${rg.targetLabel}`, '#7dffb3', 'rgba(14, 28, 24, 0.86)');
+    }
   }
 
   private drawFloatingTexts2D(sim: GameSimulation): void {
@@ -3403,11 +3694,11 @@ export class GameRenderer3D {
       ctx.fill();
     }
 
-    // Shards
-    ctx.fillStyle = isClay ? p.popupPrimary : '#7dffb3';
+    // Stars
+    ctx.fillStyle = '#ffd93d';
     for (const s of sim.shards) {
       if (s.collected) continue;
-      ctx.fillRect(ox + s.pos.x * scale - 1.1, oy + s.pos.y * scale - 1.1, 2.2, 2.2);
+      ctx.fillRect(ox + s.pos.x * scale - 1.5, oy + s.pos.y * scale - 1.5, 3.0, 3.0);
     }
 
     // Off-Track Recovery Beacon dot on minimap

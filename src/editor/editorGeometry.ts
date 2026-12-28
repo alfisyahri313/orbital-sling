@@ -15,7 +15,7 @@ export type EditorTool =
   | 'spawn'
   | 'eraser';
 
-export const SHARD_PALETTE = ['#38e8ff', '#7dffb3', '#ffd166', '#ff3cac', '#a78bfa'];
+export const SHARD_PALETTE = ['#ffd93d'];
 export const RAIL_COLORS = ['#38e8ff', '#ff3cac', '#ffd166', '#7dffb3', '#a78bfa'];
 export const MAX_HISTORY = 40;
 export const GRID_STEP = 40;

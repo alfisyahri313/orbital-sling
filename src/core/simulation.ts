@@ -17,10 +17,17 @@ import {
   type Vec2,
 } from './math';
 import {
+  computeHubToHubTangent,
+  computeHubToPointTangent,
+  wrapAngle,
+  wrapPositiveAngle,
+} from './orbitMath';
+import {
   DEFAULT_TUNING,
   type ArenaDefinition,
   type BoostRing,
   type Bumper,
+  type DesiredPathStage,
   type DroneState,
   type FloatingText,
   type GuideChevron,
@@ -33,6 +40,7 @@ import {
   type PrismTarget,
   type PulseRing,
   type RecoveryTarget,
+  type ReleaseGuidance,
   type Shard,
   type SightlinePreview,
   type SimulationCallbacks,
@@ -74,6 +82,8 @@ export class GameSimulation {
 
   public nearestHubId: string | null = null;
   public sightline: SightlinePreview | null = null;
+  public releaseGuidance: ReleaseGuidance | null = null;
+  public showDesiredPath = true;
   public launchAimAngle = 0;
 
   public timeSinceProgress = 0;
@@ -95,6 +105,7 @@ export class GameSimulation {
   public showGhost = true;
 
   private prevPrimaryHeld = false;
+  private prevReleaseInWindow = false;
   private recoveryUrgency = 0;
   private ghostSampleAccum = 0;
   private callbacks: SimulationCallbacks;
@@ -134,6 +145,8 @@ export class GameSimulation {
       pos: { ...s.pos },
       collected: false,
       collectAnim: 0,
+      magnetized: false,
+      magnetSpeed: 0,
     }));
     this.guides = arena.guides.map((g) => ({ ...g, pos: { ...g.pos } }));
 
@@ -152,6 +165,8 @@ export class GameSimulation {
     this.status = 'ready';
     this.launchAimAngle = arena.spawnAngle;
     this.prevPrimaryHeld = false;
+    this.prevReleaseInWindow = false;
+    this.releaseGuidance = null;
     this.timeSinceProgress = 0;
     this.recoveryTarget = null;
     this.recoveryUrgency = 0;
@@ -271,6 +286,8 @@ export class GameSimulation {
     this.prevPrimaryHeld = input.primaryHeld;
 
     if (this.status === 'ready') {
+      this.releaseGuidance = null;
+      this.prevReleaseInWindow = false;
       if (input.hasMouseMoved) {
         const dx = input.mouseWorld.x - this.drone.pos.x;
         const dy = input.mouseWorld.y - this.drone.pos.y;
@@ -287,6 +304,8 @@ export class GameSimulation {
     }
 
     if (this.status === 'respawning') {
+      this.releaseGuidance = null;
+      this.prevReleaseInWindow = false;
       this.respawnTimer -= dt;
       this.updateCamera(dt);
       if (this.respawnTimer <= 0) {
@@ -296,6 +315,8 @@ export class GameSimulation {
     }
 
     if (this.status === 'cleared') {
+      this.releaseGuidance = null;
+      this.prevReleaseInWindow = false;
       // Slow gentle coast on clear
       this.drone.pos.x += this.drone.vel.x * dt * 0.25;
       this.drone.pos.y += this.drone.vel.y * dt * 0.25;
@@ -393,6 +414,8 @@ export class GameSimulation {
       this.status = 'cleared';
       this.drone.tether = null;
       this.drone.railRide = null;
+      this.releaseGuidance = null;
+      this.prevReleaseInWindow = false;
       this.recoveryTarget = null;
       this.recoveryUrgency = 0;
       this.spawnRing(this.drone.pos, 320, '#38e8ff', 0.55);
@@ -405,6 +428,7 @@ export class GameSimulation {
     this.updateTrail(dt);
     this.updateCamera(dt);
     this.updateSightline();
+    this.updateReleaseGuidance();
   }
 
   private launchDrone(): void {
@@ -1043,8 +1067,7 @@ export class GameSimulation {
   }
 
   public getEffectiveMagnetRange(): number {
-    if (this.drone.magnetTimer > 0) return 290;
-    return this.remainingShards() <= 3 ? 185 : 105;
+    return this.drone.magnetTimer > 0 ? 320 : 0;
   }
 
   private collectMagnets(): void {
@@ -1057,8 +1080,8 @@ export class GameSimulation {
         this.drone.magnetMaxDuration = Math.max(this.drone.magnetMaxDuration, m.durationSec);
         this.score += 75;
         this.camera.shake = Math.max(this.camera.shake, 4.5);
-        this.spawnRing(m.pos, 260, '#ff3cac', 0.42);
-        this.spawnRing(m.pos, 150, '#38e8ff', 0.28);
+        this.spawnRing(m.pos, 320, '#ff3cac', 0.42);
+        this.spawnRing(m.pos, 160, '#ffd93d', 0.28);
         this.spawnBurst(m.pos, 20, '#ff3cac', 320);
         this.spawnText(
           { x: m.pos.x, y: m.pos.y - m.radius - 14 },
@@ -1072,20 +1095,35 @@ export class GameSimulation {
   }
 
   private collectShards(dt: number): void {
-    const remaining = this.remainingShards();
     const magnetRange = this.getEffectiveMagnetRange();
-    const pickupDist = this.drone.radius + 20;
-    const pullSpeed = this.drone.magnetTimer > 0 ? 780 : remaining <= 3 ? 580 : 420;
+    const pickupDist = this.drone.radius + 26;
+    const droneSpeed = len(this.drone.vel);
 
     for (const s of this.shards) {
       if (s.collected) continue;
       const d = dist(this.drone.pos, s.pos);
       if (d <= pickupDist) {
         this.grantShard(s);
-      } else if (d <= magnetRange) {
-        const pull = normalize(sub(this.drone.pos, s.pos));
-        s.pos.x += pull.x * pullSpeed * dt;
-        s.pos.y += pull.y * pullSpeed * dt;
+        continue;
+      }
+      if (!s.magnetized && magnetRange > 0 && d <= magnetRange) {
+        s.magnetized = true;
+        s.magnetSpeed = Math.max(droneSpeed * 1.15, 780);
+      }
+      if (s.magnetized) {
+        // Accelerate strongly as the star closes in so even at surge speed it always reaches the plane
+        const closeness = 1 - clamp(d / 320, 0, 1);
+        const accel = 1800 + closeness * 2400;
+        const minChaseSpeed = droneSpeed + 420 + closeness * 680;
+        s.magnetSpeed = Math.max((s.magnetSpeed ?? 780) + accel * dt, minChaseSpeed);
+        const stepDist = s.magnetSpeed * dt;
+        if (stepDist >= d - pickupDist) {
+          this.grantShard(s);
+        } else {
+          const pull = normalize(sub(this.drone.pos, s.pos));
+          s.pos.x += pull.x * stepDist;
+          s.pos.y += pull.y * stepDist;
+        }
       }
     }
   }
@@ -1307,6 +1345,256 @@ export class GameSimulation {
       hitKind: hit.kind,
       apex: Boolean(this.drone.tether?.apexReady),
     };
+  }
+
+  private stageHasUncollectedStars(stage: DesiredPathStage): boolean {
+    if (stage.kind === 'hub') {
+      const h = this.hubs.find((hub) => hub.id === stage.hubId);
+      if (!h) return false;
+      const r = h.orbitRadius ?? 165;
+      for (const s of this.shards) {
+        if (s.collected) continue;
+        if (Math.abs(dist(s.pos, h.pos) - r) <= 42) {
+          return true;
+        }
+      }
+      return false;
+    }
+
+    const rail = this.magRails.find((r) => r.id === stage.railId);
+    if (!rail || rail.points.length < 2) return false;
+    for (const s of this.shards) {
+      if (s.collected) continue;
+      for (let i = 0; i < rail.points.length - 1; i++) {
+        if (closestPointOnSegment(s.pos, rail.points[i], rail.points[i + 1]).distSq <= 54 * 54) {
+          return true;
+        }
+      }
+    }
+    return false;
+  }
+
+  private segmentHasUncollectedStars(a: Vec2, b: Vec2, tol = 52): boolean {
+    const tolSq = tol * tol;
+    for (const s of this.shards) {
+      if (s.collected) continue;
+      if (closestPointOnSegment(s.pos, a, b).distSq <= tolSq) {
+        return true;
+      }
+    }
+    return false;
+  }
+
+  private computeTangentToStage(
+    hub: Hub,
+    orbitR: number,
+    dir: 1 | -1,
+    nextStage: DesiredPathStage
+  ): {
+    releasePoint: Vec2;
+    releaseAngle: number;
+    releaseDir: Vec2;
+    targetPoint: Vec2;
+    targetLabel: string;
+  } | null {
+    if (nextStage.kind === 'hub') {
+      const nextHub = this.hubs.find((h) => h.id === nextStage.hubId);
+      if (!nextHub) return null;
+      const nextR = nextHub.orbitRadius ?? 165;
+      const tan =
+        computeHubToHubTangent(hub.pos, orbitR, dir, nextHub.pos, nextR, nextStage.dir) ??
+        computeHubToHubTangent(hub.pos, orbitR, dir, nextHub.pos, nextR, (nextStage.dir === 1 ? -1 : 1)) ??
+        computeHubToPointTangent(hub.pos, orbitR, dir, nextHub.pos);
+      if (!tan) return null;
+      return {
+        releasePoint: tan.releasePoint,
+        releaseAngle: tan.releaseAngle,
+        releaseDir: tan.releaseDir,
+        targetPoint: tan.arrivalPoint,
+        targetLabel: nextStage.label ?? 'NEXT HUB',
+      };
+    }
+
+    const rail = this.magRails.find((r) => r.id === nextStage.railId);
+    if (!rail || rail.points.length < 2) return null;
+    const tan = computeHubToPointTangent(hub.pos, orbitR, dir, rail.points[0]);
+    if (!tan) return null;
+    return {
+      releasePoint: tan.releasePoint,
+      releaseAngle: tan.releaseAngle,
+      releaseDir: tan.releaseDir,
+      targetPoint: tan.arrivalPoint,
+      targetLabel: nextStage.label ?? 'MAG-RAIL',
+    };
+  }
+
+  private updateReleaseGuidance(): void {
+    const tether = this.drone.tether;
+    if (!tether || !this.drone.alive || this.status !== 'playing') {
+      this.releaseGuidance = null;
+      this.prevReleaseInWindow = false;
+      return;
+    }
+
+    const hub = this.hubs.find((h) => h.id === tether.hubId);
+    if (!hub) {
+      this.releaseGuidance = null;
+      this.prevReleaseInWindow = false;
+      return;
+    }
+
+    const hubOrbitR = hub.orbitRadius ?? tether.targetRadius;
+    let remainingHubStars = 0;
+    for (const s of this.shards) {
+      if (s.collected) continue;
+      const d = dist(s.pos, hub.pos);
+      if (Math.abs(d - hubOrbitR) <= 38 && d <= hubOrbitR + 45) {
+        remainingHubStars++;
+      }
+    }
+    const finishHubStarsFirst = remainingHubStars > 0;
+
+    type ExitCandidate = {
+      releasePoint: Vec2;
+      releaseAngle: number;
+      releaseDir: Vec2;
+      targetPoint: Vec2;
+      targetLabel: string;
+    };
+    let bestExit: ExitCandidate | null = null;
+
+    // Priority 1: follow arena.flowStages
+    const stages = this.arena.flowStages;
+    if (stages && stages.length >= 2) {
+      let fallbackExit: ExitCandidate | null = null;
+      for (let i = 0; i < stages.length - 1; i++) {
+        const st = stages[i];
+        if (st.kind !== 'hub' || st.hubId !== hub.id) continue;
+        const nextSt = stages[i + 1];
+        const candidate = this.computeTangentToStage(hub, tether.radius, tether.angularDir, nextSt);
+        if (!candidate) continue;
+        if (!fallbackExit) fallbackExit = candidate;
+        if (
+          this.stageHasUncollectedStars(nextSt) ||
+          this.segmentHasUncollectedStars(candidate.releasePoint, candidate.targetPoint, 52)
+        ) {
+          bestExit = candidate;
+          break;
+        }
+      }
+
+      if (!bestExit) {
+        for (let i = 0; i < stages.length; i++) {
+          const st = stages[i];
+          if (st.kind === 'hub' && st.hubId === hub.id) continue;
+          if (!this.stageHasUncollectedStars(st)) continue;
+          const candidate = this.computeTangentToStage(hub, tether.radius, tether.angularDir, st);
+          if (candidate) {
+            bestExit = candidate;
+            break;
+          }
+        }
+      }
+
+      if (!bestExit) {
+        bestExit = fallbackExit;
+      }
+    }
+
+    // Priority 2: nearest uncollected star outside current hub orbit (custom arenas / cleanup)
+    if (!bestExit) {
+      let nearestShard: Shard | null = null;
+      let nearestDist = Infinity;
+      for (const s of this.shards) {
+        if (s.collected) continue;
+        const d = dist(s.pos, hub.pos);
+        if (d > tether.radius + 48 && d < nearestDist) {
+          nearestDist = d;
+          nearestShard = s;
+        }
+      }
+
+      if (nearestShard) {
+        // Check if it belongs to another hub orbit
+        const otherHub = this.hubs.find(
+          (h) => h.id !== hub.id && Math.abs(dist(nearestShard!.pos, h.pos) - (h.orbitRadius ?? 165)) <= 42
+        );
+        if (otherHub) {
+          const nextR = otherHub.orbitRadius ?? 165;
+          const tan =
+            computeHubToHubTangent(hub.pos, tether.radius, tether.angularDir, otherHub.pos, nextR, 1) ??
+            computeHubToHubTangent(hub.pos, tether.radius, tether.angularDir, otherHub.pos, nextR, -1) ??
+            computeHubToPointTangent(hub.pos, tether.radius, tether.angularDir, nearestShard.pos);
+          if (tan) {
+            bestExit = {
+              releasePoint: tan.releasePoint,
+              releaseAngle: tan.releaseAngle,
+              releaseDir: tan.releaseDir,
+              targetPoint: tan.arrivalPoint,
+              targetLabel: 'NEXT HUB',
+            };
+          }
+        } else {
+          // Check if it belongs to a rail
+          const targetRail = this.magRails.find((rail) => {
+            for (let i = 0; i < rail.points.length - 1; i++) {
+              if (closestPointOnSegment(nearestShard!.pos, rail.points[i], rail.points[i + 1]).distSq <= 54 * 54) {
+                return true;
+              }
+            }
+            return false;
+          });
+          const aimPt = targetRail ? targetRail.points[0] : nearestShard.pos;
+          const tan = computeHubToPointTangent(hub.pos, tether.radius, tether.angularDir, aimPt);
+          if (tan) {
+            bestExit = {
+              releasePoint: tan.releasePoint,
+              releaseAngle: tan.releaseAngle,
+              releaseDir: tan.releaseDir,
+              targetPoint: tan.arrivalPoint,
+              targetLabel: targetRail ? 'MAG-RAIL' : 'STARS',
+            };
+          }
+        }
+      }
+    }
+
+    if (!bestExit) {
+      this.releaseGuidance = null;
+      this.prevReleaseInWindow = false;
+      return;
+    }
+
+    const signedErr = wrapAngle(bestExit.releaseAngle - tether.angle);
+    const forwardRad = wrapPositiveAngle((bestExit.releaseAngle - tether.angle) * tether.angularDir);
+    const windowRad = (15 * Math.PI) / 180;
+    const approachRad = (75 * Math.PI) / 180;
+    const inWindow = Math.abs(signedErr) <= windowRad;
+    const readiness = inWindow
+      ? 1
+      : forwardRad <= approachRad
+      ? clamp(1 - (forwardRad - windowRad) / (approachRad - windowRad), 0, 0.95)
+      : 0;
+
+    this.releaseGuidance = {
+      hubId: hub.id,
+      releasePoint: bestExit.releasePoint,
+      releaseAngle: bestExit.releaseAngle,
+      releaseDir: bestExit.releaseDir,
+      targetPoint: bestExit.targetPoint,
+      targetLabel: bestExit.targetLabel,
+      angleToReleaseRad: signedErr,
+      inWindow,
+      readiness,
+      finishHubStarsFirst,
+      remainingHubStars,
+    };
+
+    const activeCue = inWindow && !finishHubStarsFirst;
+    if (activeCue && !this.prevReleaseInWindow) {
+      this.callbacks.onReleaseWindowEnter?.();
+    }
+    this.prevReleaseInWindow = activeCue;
   }
 
   private castRay(origin: Vec2, dir: Vec2, maxDist: number): RayHit | null {

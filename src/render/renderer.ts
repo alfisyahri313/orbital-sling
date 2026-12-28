@@ -132,6 +132,7 @@ export class GameRenderer {
     this.drawShards(sim, theme);
     this.drawSightline(sim);
     this.drawTether(sim, theme);
+    this.drawReleaseHelper(sim);
     this.drawRings(sim);
     this.drawTrail(sim, theme);
     this.drawGhost(sim, theme);
@@ -960,54 +961,42 @@ export class GameRenderer {
     }
   }
 
-  private drawShards(sim: GameSimulation, theme: VisualThemeSpec): void {
+  private drawShards(sim: GameSimulation, _theme: VisualThemeSpec): void {
     const ctx = this.ctx;
-    const isClay = theme.materialStyle === 'clay';
-    const pal = theme.palette.shardPalette;
+    const starColor = '#ffd93d';
     for (let i = 0; i < sim.shards.length; i++) {
       const s = sim.shards[i];
       if (s.collected) continue;
 
-      const color = isClay ? pal[i % pal.length] : s.color;
-      const bob = Math.sin(sim.simTime * 4 + i * 0.7) * 2.2;
+      const isHoming = Boolean(s.magnetized);
+      const bob = isHoming ? 0 : Math.sin(sim.simTime * 4 + i * 0.7) * 2.5;
+      const scale = isHoming ? 1.15 : 1.0;
+      const outerR = 20 * scale;
+      const innerR = 9.5 * scale;
       ctx.save();
       ctx.translate(s.pos.x, s.pos.y + bob);
-      ctx.rotate(sim.simTime * 1.8 + i);
+      ctx.rotate((isHoming ? sim.simTime * 8 : sim.simTime * 1.4) + i * 0.6);
 
       ctx.beginPath();
-      ctx.arc(0, 0, 14, 0, Math.PI * 2);
-      ctx.fillStyle = `${color}26`;
+      ctx.arc(0, 0, outerR + 7, 0, Math.PI * 2);
+      ctx.fillStyle = 'rgba(255, 217, 61, 0.24)';
       ctx.fill();
 
-      const sprite = isClay ? null : this.assets.getShardSpriteForColor(s.color);
-      if (sprite) {
-        const size = 32;
-        ctx.drawImage(sprite, -size * 0.5, -size * 0.5, size, size);
-      } else if (isClay) {
-        ctx.beginPath();
-        ctx.arc(0, 0, 9, 0, Math.PI * 2);
-        ctx.fillStyle = color;
-        ctx.fill();
-        ctx.strokeStyle = 'rgba(255, 245, 224, 0.7)';
-        ctx.lineWidth = 1.8;
-        ctx.stroke();
-        ctx.beginPath();
-        ctx.arc(-2.5, -2.5, 2.5, 0, Math.PI * 2);
-        ctx.fillStyle = 'rgba(255, 255, 255, 0.65)';
-        ctx.fill();
-      } else {
-        ctx.beginPath();
-        ctx.moveTo(0, -10);
-        ctx.lineTo(7, 0);
-        ctx.lineTo(0, 10);
-        ctx.lineTo(-7, 0);
-        ctx.closePath();
-        ctx.fillStyle = s.color;
-        ctx.fill();
-        ctx.strokeStyle = '#ffffff';
-        ctx.lineWidth = 1.4;
-        ctx.stroke();
+      ctx.beginPath();
+      for (let p = 0; p < 10; p++) {
+        const r = p % 2 === 0 ? outerR : innerR;
+        const a = (p * Math.PI) / 5 - Math.PI / 2;
+        const px = Math.cos(a) * r;
+        const py = Math.sin(a) * r;
+        if (p === 0) ctx.moveTo(px, py);
+        else ctx.lineTo(px, py);
       }
+      ctx.closePath();
+      ctx.fillStyle = starColor;
+      ctx.fill();
+      ctx.strokeStyle = '#fff7c2';
+      ctx.lineWidth = 2.4;
+      ctx.stroke();
 
       ctx.restore();
     }
@@ -1022,14 +1011,19 @@ export class GameRenderer {
     ctx.setLineDash([4, 9]);
     ctx.lineDashOffset = -sim.simTime * 65;
 
-    const primaryColor = sl.apex
+    const inReleaseCue = Boolean(
+      sim.releaseGuidance?.inWindow && !sim.releaseGuidance.finishHubStarsFirst
+    );
+    const primaryColor = inReleaseCue
+      ? '#7dffb3'
+      : sl.apex
       ? '#ffd166'
       : sl.hitKind === 'hazard'
       ? 'rgba(255, 59, 92, 0.85)'
       : 'rgba(225, 244, 255, 0.72)';
 
     ctx.strokeStyle = primaryColor;
-    ctx.lineWidth = sl.apex ? 2.8 : 2;
+    ctx.lineWidth = inReleaseCue || sl.apex ? 2.8 : 2;
     ctx.beginPath();
     ctx.moveTo(sl.origin.x, sl.origin.y);
     ctx.lineTo(sl.end.x, sl.end.y);
@@ -1059,6 +1053,100 @@ export class GameRenderer {
       ctx.moveTo(sl.end.x + 6, sl.end.y - 6);
       ctx.lineTo(sl.end.x - 6, sl.end.y + 6);
       ctx.stroke();
+    }
+
+    ctx.restore();
+  }
+
+  private drawReleaseHelper(sim: GameSimulation): void {
+    const rg = sim.releaseGuidance;
+    const tether = sim.drone.tether;
+    if (!rg || !tether || !sim.drone.alive) return;
+
+    const hub = sim.hubs.find((h) => h.id === rg.hubId);
+    if (!hub) return;
+
+    const ctx = this.ctx;
+    const isNow = rg.inWindow && !rg.finishHubStarsFirst;
+    const pulse = 0.5 + 0.5 * Math.sin(sim.simTime * (isNow ? 16 : 6.5));
+    const accent = isNow ? '#7dffb3' : rg.finishHubStarsFirst ? '#ffd93d' : '#56f0b0';
+    const halfWin = (15 * Math.PI) / 180;
+
+    ctx.save();
+
+    // 1. Highlighted orbit arc spanning +-15 deg around releaseAngle
+    ctx.beginPath();
+    ctx.arc(hub.pos.x, hub.pos.y, tether.radius, rg.releaseAngle - halfWin, rg.releaseAngle + halfWin);
+    ctx.strokeStyle = accent;
+    ctx.globalAlpha = isNow ? 0.95 : rg.finishHubStarsFirst ? 0.48 : 0.78;
+    ctx.lineWidth = isNow ? 7 : 5;
+    ctx.lineCap = 'round';
+    ctx.stroke();
+
+    // 2. Dashed tangent exit ray from releasePoint -> targetPoint
+    ctx.setLineDash([16, 12]);
+    ctx.beginPath();
+    ctx.moveTo(rg.releasePoint.x, rg.releasePoint.y);
+    ctx.lineTo(rg.targetPoint.x, rg.targetPoint.y);
+    ctx.lineWidth = isNow ? 3.2 : 2.2;
+    ctx.globalAlpha = isNow ? 0.9 : rg.finishHubStarsFirst ? 0.32 : 0.58;
+    ctx.stroke();
+    ctx.setLineDash([]);
+
+    // 3. Pulsing ring + directional gate chevron at releasePoint
+    ctx.globalAlpha = 1;
+    if (rg.readiness > 0.12 && !rg.finishHubStarsFirst) {
+      const ringR = isNow ? 22 + pulse * 6 : 20 + (1 - rg.readiness) * 26;
+      ctx.strokeStyle = accent;
+      ctx.lineWidth = isNow ? 3 : 2;
+      ctx.beginPath();
+      ctx.arc(rg.releasePoint.x, rg.releasePoint.y, ringR, 0, Math.PI * 2);
+      ctx.stroke();
+    }
+
+    ctx.save();
+    ctx.translate(rg.releasePoint.x, rg.releasePoint.y);
+    ctx.rotate(Math.atan2(rg.releaseDir.y, rg.releaseDir.x));
+    const s = isNow ? 1.2 + pulse * 0.25 : 0.9 + rg.readiness * 0.16;
+    ctx.scale(s, s);
+    ctx.fillStyle = isNow ? '#ffffff' : accent;
+    ctx.beginPath();
+    ctx.moveTo(14, 0);
+    ctx.lineTo(-8, -10);
+    ctx.lineTo(-3, 0);
+    ctx.lineTo(-8, 10);
+    ctx.closePath();
+    ctx.fill();
+    ctx.restore();
+
+    // 4. Compact pill badge
+    const drawPill = (x: number, y: number, text: string, fg: string, bg: string) => {
+      ctx.save();
+      ctx.font = '800 11px Consolas, monospace';
+      const tw = ctx.measureText(text).width;
+      const pw = tw + 16;
+      const ph = 20;
+      ctx.fillStyle = bg;
+      ctx.strokeStyle = fg;
+      ctx.lineWidth = 1.8;
+      ctx.beginPath();
+      ctx.roundRect(x - pw / 2, y - ph / 2, pw, ph, 10);
+      ctx.fill();
+      ctx.stroke();
+      ctx.fillStyle = fg;
+      ctx.textAlign = 'center';
+      ctx.textBaseline = 'middle';
+      ctx.fillText(text, x, y + 0.5);
+      ctx.restore();
+    };
+
+    if (isNow) {
+      drawPill(rg.releasePoint.x, rg.releasePoint.y - 30, `RELEASE! → ${rg.targetLabel}`, '#0b2218', '#7dffb3');
+    } else if (rg.finishHubStarsFirst) {
+      drawPill(hub.pos.x, hub.pos.y - 38, `SWEEP ${rg.remainingHubStars}★`, '#ffd93d', 'rgba(28, 18, 26, 0.88)');
+      drawPill(rg.releasePoint.x, rg.releasePoint.y - 26, `EXIT → ${rg.targetLabel}`, '#ffe082', 'rgba(28, 18, 26, 0.78)');
+    } else if (rg.readiness > 0.15) {
+      drawPill(rg.releasePoint.x, rg.releasePoint.y - 28, `READY → ${rg.targetLabel}`, '#7dffb3', 'rgba(14, 28, 24, 0.86)');
     }
 
     ctx.restore();
@@ -1651,11 +1739,11 @@ export class GameRenderer {
       ctx.fill();
     }
 
-    // Remaining shards
-    ctx.fillStyle = isClay ? p.popupPrimary : '#7dffb3';
+    // Remaining stars
+    ctx.fillStyle = '#ffd93d';
     for (const s of sim.shards) {
       if (s.collected) continue;
-      ctx.fillRect(ox + s.pos.x * scale - 1.1, oy + s.pos.y * scale - 1.1, 2.2, 2.2);
+      ctx.fillRect(ox + s.pos.x * scale - 1.5, oy + s.pos.y * scale - 1.5, 3.0, 3.0);
     }
 
     // Off-Track Recovery Beacon dot on minimap

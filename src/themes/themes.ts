@@ -137,7 +137,7 @@ export const THEMES: Record<ThemeId, VisualThemeSpec> = {
       prismShell: '#ff6b4a',
       tetherBeam: '#fff1c1',
       tetherApex: '#ff6b35',
-      shardPalette: ['#ffd54f', '#ff6b57', '#6be09a', '#56c2ff', '#c58bff'],
+      shardPalette: ['#ffd93d'],
       explosionAccent: '#ff6b3d',
       minimapBg: 'rgba(24, 18, 34, 0.86)',
       minimapBorder: '#f5d08a',

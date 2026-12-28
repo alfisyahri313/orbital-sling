@@ -147,9 +147,9 @@ export function createClayChevronGeometry(
  * Builds a chunky beveled 5-pointed sculpted clay star geometry facing the camera (+Z).
  */
 export function createClayStarGeometry(
-  outerRadius = 17,
-  innerRadius = 8,
-  depth = 5.5
+  outerRadius = 24,
+  innerRadius = 11.2,
+  depth = 7.5
 ): THREE.BufferGeometry {
   const shape = new THREE.Shape();
   const points = 5;
@@ -166,8 +166,8 @@ export function createClayStarGeometry(
   const geo = new THREE.ExtrudeGeometry(shape, {
     depth,
     bevelEnabled: true,
-    bevelThickness: 2.8,
-    bevelSize: 2.2,
+    bevelThickness: 3.4,
+    bevelSize: 2.6,
     bevelSegments: 3,
   });
   geo.translate(0, 0, -depth * 0.5);

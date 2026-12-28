@@ -1,5 +1,5 @@
 import { describe, expect, it, vi } from 'vitest';
-import { len } from './math';
+import { dot, len, normalize, sub } from './math';
 import { FIXED_DT, GameSimulation } from './simulation';
 import type { ArenaDefinition, InputState } from './types';
 
@@ -363,7 +363,29 @@ describe('GameSimulation', () => {
     expect(sim.camera.zoom).toBeCloseTo(0.72, 1);
   });
 
-  it('attracts nearby shards passively and expands range when a Magnet Pickup is collected', () => {
+  it('has no passive magnet by default and leaves nearby stars untouched without a Magnet Pickup', () => {
+    const sim = new GameSimulation(
+      makeArena({
+        spawn: { x: 0, y: 0 },
+        spawnAngle: 0,
+        shards: [
+          { id: 'near', pos: { x: 60, y: 80 }, color: '#ffd93d', value: 25 },
+          { id: 'far', pos: { x: 900, y: 900 }, color: '#ffd93d', value: 25 },
+        ],
+      })
+    );
+
+    expect(sim.getEffectiveMagnetRange()).toBe(0);
+    sim.step(FIXED_DT, makeInput({ primaryHeld: true }));
+    stepFrames(sim, 30, makeInput({ primaryHeld: false }));
+
+    const near = sim.shards.find((s) => s.id === 'near')!;
+    expect(near.collected).toBe(false);
+    expect(near.magnetized).toBe(false);
+    expect(near.pos).toEqual({ x: 60, y: 80 });
+  });
+
+  it('activates a 320px homing magnet on pickup that accelerates stars to reach the plane even at surge speed', () => {
     const onMagnetPickup = vi.fn();
     const sim = new GameSimulation(
       makeArena({
@@ -371,30 +393,87 @@ describe('GameSimulation', () => {
         spawnAngle: 0,
         magnets: [{ id: 'mag1', pos: { x: 20, y: 0 }, radius: 20, durationSec: 8 }],
         shards: [
-          { id: 'near', pos: { x: 60, y: 80 }, color: '#38e8ff', value: 25 },
-          { id: 'mid', pos: { x: 60, y: 200 }, color: '#ffd166', value: 25 },
-          { id: 'far1', pos: { x: 900, y: 900 }, color: '#7dffb3', value: 25 },
-          { id: 'far2', pos: { x: 950, y: 900 }, color: '#ff3cac', value: 25 },
-          { id: 'far3', pos: { x: 980, y: 900 }, color: '#a78bfa', value: 25 },
+          { id: 'near', pos: { x: 60, y: 120 }, color: '#ffd93d', value: 25 },
+          { id: 'mid', pos: { x: 60, y: 240 }, color: '#ffd93d', value: 25 },
+          { id: 'far', pos: { x: 900, y: 900 }, color: '#ffd93d', value: 25 },
         ],
       }),
       { onMagnetPickup }
     );
 
-    // Passive range before pickup (remaining > 3) is 105px
-    expect(sim.getEffectiveMagnetRange()).toBe(105);
-
-    // Launch into mag1 -> expands effective range to 290px
+    // Launch into mag1 -> expands effective range to 320px
     sim.step(FIXED_DT, makeInput({ primaryHeld: true }));
     stepFrames(sim, 8, makeInput({ primaryHeld: false }));
     expect(sim.magnets[0].collected).toBe(true);
     expect(onMagnetPickup).toHaveBeenCalledTimes(1);
     expect(sim.drone.magnetTimer).toBeGreaterThan(0);
-    expect(sim.getEffectiveMagnetRange()).toBe(290);
+    expect(sim.getEffectiveMagnetRange()).toBe(320);
 
-    // Let magnetic pull curve both `near` and `mid` straight into the hull
-    stepFrames(sim, 50, makeInput({ primaryHeld: false }));
+    // Push drone to extreme surge speed to verify magnetized stars never stall mid-space
+    sim.drone.surgeTimer = 2.0;
+    sim.drone.vel = { x: 1420, y: 0 };
+
+    // Confirm mid star latches as magnetized and accelerates all the way into the plane
+    stepFrames(sim, 6, makeInput({ primaryHeld: false }));
+    const mid = sim.shards.find((s) => s.id === 'mid')!;
+    expect(mid.magnetized || mid.collected).toBe(true);
+
+    // Expire magnet timer mid-pull to ensure already-magnetized stars finish homing!
+    sim.drone.magnetTimer = 0;
+    stepFrames(sim, 60, makeInput({ primaryHeld: false }));
     expect(sim.shards.find((s) => s.id === 'near')?.collected).toBe(true);
     expect(sim.shards.find((s) => s.id === 'mid')?.collected).toBe(true);
+  });
+
+  it('computes tangent release guidance, fires cue on window entry, and slings straight to target on release', () => {
+    const onReleaseWindowEnter = vi.fn();
+    const hub1Pos = { x: 0, y: -165 };
+    const hub2Pos = { x: 820, y: -165 };
+    const sim = new GameSimulation(
+      makeArena({
+        spawn: { x: -300, y: 0 },
+        spawnAngle: 0,
+        hubs: [
+          { id: 'h1', pos: hub1Pos, radius: 24, latchRadius: 360, orbitRadius: 165, type: 'standard' },
+          { id: 'h2', pos: hub2Pos, radius: 24, latchRadius: 360, orbitRadius: 165, type: 'standard' },
+        ],
+        shards: [
+          { id: 'h2_s', pos: { x: hub2Pos.x, y: hub2Pos.y + 165 }, color: '#ffd93d', value: 25 },
+        ],
+        flowStages: [
+          { kind: 'hub', hubId: 'h1', dir: -1, entryAngle: Math.PI / 2, exitAngle: 0, label: 'HUB 2' },
+          { kind: 'hub', hubId: 'h2', dir: 1, entryAngle: Math.PI, exitAngle: 0, label: 'HUB 2' },
+        ],
+      }),
+      { onReleaseWindowEnter }
+    );
+
+    // Launch and latch onto h1 (orbiting around h1 with zero uncollected stars on h1)
+    sim.step(FIXED_DT, makeInput({ primaryHeld: true }));
+    stepFrames(sim, 40, makeInput({ primaryHeld: false }));
+    sim.step(FIXED_DT, makeInput({ primaryHeld: true }));
+    expect(sim.drone.tether?.hubId).toBe('h1');
+
+    // Orbit until release window opens
+    let entered = false;
+    for (let i = 0; i < 360; i++) {
+      sim.step(FIXED_DT, makeInput({ primaryHeld: true }));
+      if (sim.releaseGuidance?.inWindow && !sim.releaseGuidance.finishHubStarsFirst) {
+        entered = true;
+        break;
+      }
+    }
+
+    expect(entered).toBe(true);
+    expect(onReleaseWindowEnter).toHaveBeenCalledTimes(1);
+    const rg = sim.releaseGuidance!;
+    expect(rg.targetLabel).toBe('HUB 2');
+
+    // Release inside the window and verify drone velocity aligns closely toward targetPoint
+    sim.step(FIXED_DT, makeInput({ primaryHeld: false }));
+    expect(sim.drone.tether).toBeNull();
+    const velDir = normalize(sim.drone.vel);
+    const toTarget = normalize(sub(rg.targetPoint, sim.drone.pos));
+    expect(dot(velDir, toTarget)).toBeGreaterThan(0.95);
   });
 });

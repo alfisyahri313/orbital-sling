@@ -249,6 +249,13 @@ export class SynthAudio {
     }
   }
 
+  public playReleaseCue(): void {
+    if (!this.canPlay()) return;
+    // Crisp, gentle harmonic ping signaling the exact tangent release window
+    this.bellTone(1046.5, 0.085, 0.055, { modRatio: 2.0, modIndex: 0.25 });
+    this.tone('sine', 1318.5, 1396.9, 0.055, 0.025, { delay: 0.012 });
+  }
+
   public playShard(combo: number): void {
     if (!this.canPlay()) return;
 

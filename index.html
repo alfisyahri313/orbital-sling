@@ -65,7 +65,7 @@
             <p class="title-tagline">
               Latch onto orbital hubs, ride high-speed Mag-Rails, slice prisms with your tether beam, and master every flow path.
             </p>
-            <div id="title-campaign-stars" class="title-campaign-stars">0 / 9 ★</div>
+            <div id="title-campaign-stars" class="title-campaign-stars">0 / 12 ★</div>
             <div class="title-actions">
               <button id="btn-start-game" class="primary-btn title-primary-btn" type="button">▶ START GAME</button>
               <div class="title-secondary-row">
@@ -107,7 +107,7 @@
               <div class="modal-kicker">CAMPAIGN</div>
               <h2 id="level-select-heading" class="modal-title">LEVEL SELECT</h2>
             </div>
-            <div id="level-select-summary" class="modal-summary">0 / 9 ★</div>
+            <div id="level-select-summary" class="modal-summary">0 / 12 ★</div>
             <button id="btn-close-levels" class="close-btn" type="button" aria-label="Close Level Select">✕</button>
           </div>
           <div id="level-grid" class="level-grid"></div>
@@ -168,17 +168,17 @@
                   <div class="guide-card-head">
                     <div class="guide-visual">
                       <svg class="guide-svg" viewBox="0 0 64 64" aria-hidden="true">
-                        <circle cx="32" cy="32" r="22" fill="none" stroke="#ff3cac" stroke-width="2.5" stroke-dasharray="4 4"/>
-                        <circle cx="32" cy="32" r="12" fill="rgba(56,232,255,0.18)" stroke="#38e8ff" stroke-width="1.5"/>
-                        <polygon points="39,32 27,25 30,32 27,39" fill="#ffe5a3" stroke="#38e8ff" stroke-width="1.5"/>
-                        <circle cx="14" cy="18" r="3" fill="#ffd166"/>
-                        <circle cx="50" cy="46" r="3" fill="#38e8ff"/>
+                        <circle cx="24" cy="36" r="16" fill="none" stroke="#ffd93d" stroke-width="2" stroke-dasharray="4 4" opacity="0.65"/>
+                        <path d="M35 24 A16 16 0 0 1 40 36" fill="none" stroke="#7dffb3" stroke-width="4.5" stroke-linecap="round"/>
+                        <line x1="40" y1="36" x2="56" y2="12" stroke="#7dffb3" stroke-width="2.5" stroke-dasharray="4 3"/>
+                        <polygon points="48,24 38,24 44,31" fill="#7dffb3"/>
+                        <circle cx="24" cy="36" r="5" fill="#4db8ff"/>
                       </svg>
                     </div>
-                    <div class="guide-badge cyan">Passive Aura</div>
+                    <div class="guide-badge emerald">Exit Gate</div>
                   </div>
-                  <h4>Player Magnetic Field</h4>
-                  <p>Your drone carries a built-in magnetic pull (105 px, widening to 185 px on the final 3 shards) that bends nearby Crystal Shards smoothly straight into your hull.</p>
+                  <h4>Hub Release Helper</h4>
+                  <p>While orbiting a hub, a glowing green gate marks the exact tangent exit to the next stage. Wait for the <strong>RELEASE!</strong> cue (and soft chime) to sling straight onto the desired path.</p>
                 </article>
               </div>
             </section>
@@ -308,14 +308,16 @@
               <div class="guide-grid">
                 <article class="guide-card">
                   <div class="guide-card-head">
-                    <div class="guide-visual guide-visual-pair">
-                      <img src="./assets/sprites/shard-cyan.svg" alt="Cyan crystal shard" />
-                      <img src="./assets/sprites/shard-gold.svg" alt="Gold crystal shard" />
+                    <div class="guide-visual">
+                      <svg class="guide-svg" viewBox="0 0 64 64" aria-hidden="true">
+                        <circle cx="32" cy="32" r="24" fill="rgba(255,217,61,0.2)"/>
+                        <polygon points="32,8 39,24 56,25 43,36 47,53 32,44 17,53 21,36 8,25 25,24" fill="#ffd93d" stroke="#fff7c2" stroke-width="2" stroke-linejoin="round"/>
+                      </svg>
                     </div>
-                    <div class="guide-badge emerald">✦</div>
+                    <div class="guide-badge gold">★</div>
                   </div>
-                  <h4>Crystal Shards</h4>
-                  <p>Collect every shard to clear the arena. Chain pickups quickly to climb the Line Combo multiplier. The final 3 shards activate a wide magnet and directional pointers.</p>
+                  <h4>Golden Stars</h4>
+                  <p>Every collectible star shares one bright golden color and sits strictly along the desired orbit, rail, or tangent path. Collect them all to clear the arena and build your Line Combo.</p>
                 </article>
                 <article class="guide-card">
                   <div class="guide-card-head">
@@ -391,6 +393,14 @@
 
             <div class="setting-row">
               <div>
+                <div class="setting-name">Desired Path Guide</div>
+                <div class="setting-desc">Show intended slingshot lanes &amp; tangent release points (P)</div>
+              </div>
+              <button id="btn-setting-path" class="secondary-btn toggle-btn active" type="button">On</button>
+            </div>
+
+            <div class="setting-row">
+              <div>
                 <div class="setting-name">Contextual Gameplay Hints</div>
                 <div class="setting-desc">Show live tips for launching, orbiting, overclocking &amp; recovery</div>
               </div>
@@ -438,10 +448,11 @@
       <footer class="hud-bottom">
         <div id="hud-combo" class="combo-banner hidden">LINE COMBO 0</div>
         <div id="hud-hint" class="hud-hint hidden" role="status" aria-live="polite"></div>
-        <div id="hud-objective" class="objective-text">0 shards remaining</div>
+        <div id="hud-objective" class="objective-text">0 stars remaining</div>
         <div class="controls-hint">
           <span><kbd>LMB</kbd> / <kbd>Space</kbd> Tether &amp; Rail-Snap</span>
           <span><kbd>RMB</kbd> / <kbd>Shift</kbd> Reel-In / Pulse / Overclock</span>
+          <span><kbd>P</kbd> Path</span>
           <span><kbd>I</kbd> Guide</span>
           <span><kbd>L</kbd> Levels</span>
           <span><kbd>Esc</kbd> Settings</span>

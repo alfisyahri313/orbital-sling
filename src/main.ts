@@ -19,6 +19,7 @@ import { GameRenderer3D } from './render/renderer3d';
 import { DEFAULT_THEME_ID, getTheme, THEME_LIST } from './themes/themes';
 
 const HINTS_STORAGE_KEY = 'orbital-sling-hints-v1';
+const PATH_STORAGE_KEY = 'orbital-sling-path-v1';
 const DEV_MODE_STORAGE_KEY = 'orbital-sling-dev-v1';
 
 type ModalKind = 'levels' | 'guide' | 'settings' | null;
@@ -77,6 +78,7 @@ const settingsModal = document.getElementById('settings-modal')!;
 const btnCloseSettings = document.getElementById('btn-close-settings') as HTMLButtonElement;
 const btnSettingsDone = document.getElementById('btn-settings-done') as HTMLButtonElement;
 const btnSettingGhost = document.getElementById('btn-setting-ghost') as HTMLButtonElement;
+const btnSettingPath = document.getElementById('btn-setting-path') as HTMLButtonElement;
 const btnSettingHints = document.getElementById('btn-setting-hints') as HTMLButtonElement;
 const btnSettingBgm = document.getElementById('btn-setting-bgm') as HTMLButtonElement;
 const btnSettingMute = document.getElementById('btn-setting-mute') as HTMLButtonElement;
@@ -116,6 +118,15 @@ function loadHintsPref(): boolean {
   }
 }
 
+function loadPathPref(): boolean {
+  try {
+    const saved = window.localStorage.getItem(PATH_STORAGE_KEY);
+    return saved === null ? true : saved === '1';
+  } catch {
+    return true;
+  }
+}
+
 function loadDevModePref(): boolean {
   try {
     const params = new URLSearchParams(window.location.search);
@@ -130,6 +141,7 @@ function loadDevModePref(): boolean {
 }
 
 let hintsEnabled = loadHintsPref();
+let desiredPathEnabled = loadPathPref();
 let devMode = loadDevModePref();
 let versionTapCount = 0;
 let versionTapTimer: number | null = null;
@@ -264,6 +276,24 @@ function toggleGhost(): void {
   ensureAudioStarted();
   sim.showGhost = !sim.showGhost;
   syncGhostUI();
+  audio.playUiClick();
+}
+
+function syncPathUI(): void {
+  sim.showDesiredPath = desiredPathEnabled;
+  btnSettingPath.textContent = desiredPathEnabled ? 'On' : 'Off';
+  btnSettingPath.classList.toggle('active', desiredPathEnabled);
+}
+
+function toggleDesiredPath(): void {
+  ensureAudioStarted();
+  desiredPathEnabled = !desiredPathEnabled;
+  try {
+    window.localStorage.setItem(PATH_STORAGE_KEY, desiredPathEnabled ? '1' : '0');
+  } catch {
+    // Ignore storage failures
+  }
+  syncPathUI();
   audio.playUiClick();
 }
 
@@ -786,6 +816,8 @@ window.addEventListener('keydown', (e) => {
     audio.playUiClick();
   } else if (e.code === 'KeyG' && !e.ctrlKey && !e.metaKey && !e.altKey) {
     toggleGhost();
+  } else if (e.code === 'KeyP' && !e.ctrlKey && !e.metaKey && !e.altKey) {
+    toggleDesiredPath();
   } else if (e.code === 'KeyH' && !e.ctrlKey && !e.metaKey && !e.altKey) {
     toggleHints();
   } else if (e.code === 'KeyB') {
@@ -900,6 +932,7 @@ for (const backdrop of [levelSelectModal, guideModal, settingsModal]) {
 
 // Settings controls
 btnSettingGhost.addEventListener('click', () => toggleGhost());
+btnSettingPath.addEventListener('click', () => toggleDesiredPath());
 btnSettingHints.addEventListener('click', () => toggleHints());
 btnSettingBgm.addEventListener('click', () => toggleBgm());
 btnSettingMute.addEventListener('click', () => toggleMasterMute());
