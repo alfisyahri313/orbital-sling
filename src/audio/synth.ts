@@ -256,6 +256,18 @@ export class SynthAudio {
     this.tone('sine', 1318.5, 1396.9, 0.055, 0.025, { delay: 0.012 });
   }
 
+  public playPerkPick(): void {
+    if (!this.canPlay()) return;
+    const notes = [587.33, 739.99, 880.0, 1174.66]; // D5 -> F#5 -> A5 -> D6
+    notes.forEach((hz, i) => {
+      this.bellTone(hz, 0.2, 0.075, {
+        delay: i * 0.045,
+        modRatio: 2.0,
+        modIndex: 0.42,
+      });
+    });
+  }
+
   public playShard(combo: number): void {
     if (!this.canPlay()) return;
 

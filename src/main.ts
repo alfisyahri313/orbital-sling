@@ -8,11 +8,32 @@ import {
   recordArenaClear,
   type ArenaProgress,
 } from './core/progression';
+import {
+  applyPerkChoice,
+  computeRunModifiers,
+  createEndlessRun,
+  getPerkSpec,
+  loadEndlessRecords,
+  recordEndlessRun,
+  rollPerkChoices,
+  STAGE_MUTATORS,
+  type EndlessRunState,
+  type PerkId,
+  type PerkSpec,
+} from './core/perks';
 import { FIXED_DT, GameSimulation } from './core/simulation';
-import { DEFAULT_TUNING, type ArenaDefinition, type InputState, type ThemeId, type TuningConfig } from './core/types';
+import {
+  DEFAULT_RUN_MODIFIERS,
+  DEFAULT_TUNING,
+  type ArenaDefinition,
+  type InputState,
+  type ThemeId,
+  type TuningConfig,
+} from './core/types';
 import { LevelEditor } from './editor/editor';
 import { deleteCustomArena, isBuiltInArenaId, loadCustomArenas } from './editor/storage';
 import { TOY_ARENAS } from './levels/arenas';
+import { generateProceduralArena, type ProceduralStageResult } from './levels/proceduralArena';
 import { AssetLoader } from './render/assetLoader';
 import { GameRenderer } from './render/renderer';
 import { GameRenderer3D } from './render/renderer3d';
@@ -22,7 +43,7 @@ const HINTS_STORAGE_KEY = 'orbital-sling-hints-v1';
 const PATH_STORAGE_KEY = 'orbital-sling-path-v1';
 const DEV_MODE_STORAGE_KEY = 'orbital-sling-dev-v1';
 
-type ModalKind = 'levels' | 'guide' | 'settings' | null;
+type ModalKind = 'levels' | 'guide' | 'settings' | 'perk-draft' | 'endless-gameover' | null;
 
 // Core canvases & HUD
 const canvas3d = document.getElementById('game-canvas-3d') as HTMLCanvasElement;
@@ -37,6 +58,7 @@ const comboEl = document.getElementById('hud-combo')!;
 const hintEl = document.getElementById('hud-hint')!;
 const objectiveEl = document.getElementById('hud-objective')!;
 const arenaNamePill = document.getElementById('hud-arena-name')!;
+const hudPerksBar = document.getElementById('hud-perks-bar')!;
 
 // Top toolbar
 const btnMenu = document.getElementById('btn-menu') as HTMLButtonElement;
@@ -50,7 +72,9 @@ const btnTouchSecondary = document.getElementById('btn-touch-secondary') as HTML
 const titleScreen = document.getElementById('title-screen')!;
 const titleArt = document.getElementById('title-art') as HTMLImageElement;
 const titleCampaignStars = document.getElementById('title-campaign-stars')!;
+const titleEndlessBest = document.getElementById('title-endless-best')!;
 const btnStartGame = document.getElementById('btn-start-game') as HTMLButtonElement;
+const btnStartEndless = document.getElementById('btn-start-endless') as HTMLButtonElement;
 const btnOpenLevels = document.getElementById('btn-open-levels') as HTMLButtonElement;
 const btnOpenGuide = document.getElementById('btn-open-guide') as HTMLButtonElement;
 const btnOpenSettings = document.getElementById('btn-open-settings') as HTMLButtonElement;
@@ -65,6 +89,8 @@ const readyBestEl = document.getElementById('ready-best')!;
 // Level Select Modal
 const levelSelectModal = document.getElementById('level-select-modal')!;
 const levelSelectSummary = document.getElementById('level-select-summary')!;
+const levelEndlessMeta = document.getElementById('level-endless-meta')!;
+const btnLevelsEndless = document.getElementById('btn-levels-endless') as HTMLButtonElement;
 const levelGrid = document.getElementById('level-grid')!;
 const btnCloseLevels = document.getElementById('btn-close-levels') as HTMLButtonElement;
 
@@ -101,6 +127,27 @@ const bannerStats = document.getElementById('banner-stats')!;
 const btnBannerRetry = document.getElementById('btn-banner-retry')!;
 const btnBannerLevels = document.getElementById('btn-banner-levels')!;
 const btnBannerNext = document.getElementById('btn-banner-next')!;
+
+// Endless Roguelite Perk Draft Modal
+const perkDraftModal = document.getElementById('perk-draft-modal')!;
+const perkDraftTitle = document.getElementById('perk-draft-title')!;
+const perkDraftSummary = document.getElementById('perk-draft-summary')!;
+const perkChoicesGrid = document.getElementById('perk-choices-grid')!;
+const perkDraftOwned = document.getElementById('perk-draft-owned')!;
+const btnPerkQuit = document.getElementById('btn-perk-quit') as HTMLButtonElement;
+const btnPerkReroll = document.getElementById('btn-perk-reroll') as HTMLButtonElement;
+const perkRerollCount = document.getElementById('perk-reroll-count')!;
+const btnPerkSkip = document.getElementById('btn-perk-skip') as HTMLButtonElement;
+
+// Endless Run Over Modal
+const gameoverModal = document.getElementById('endless-gameover-modal')!;
+const gameoverTitle = document.getElementById('gameover-title')!;
+const gameoverRecordBadge = document.getElementById('gameover-record-badge')!;
+const gameoverStats = document.getElementById('gameover-stats')!;
+const gameoverPerks = document.getElementById('gameover-perks')!;
+const btnGameoverMenu = document.getElementById('btn-gameover-menu') as HTMLButtonElement;
+const btnGameoverLevels = document.getElementById('btn-gameover-levels') as HTMLButtonElement;
+const btnGameoverRetry = document.getElementById('btn-gameover-retry') as HTMLButtonElement;
 
 const assets = new AssetLoader();
 void assets.preloadAll();
@@ -149,6 +196,12 @@ let versionTapTimer: number | null = null;
 // App Screen / Modal State
 let inTitleScreen = true;
 let activeModal: ModalKind = null;
+
+// Endless Roguelite State
+let endlessRun: EndlessRunState | null = null;
+let currentEndlessStage: ProceduralStageResult | null = null;
+let currentPerkChoices: PerkSpec[] = [];
+let gameoverTimer: number | null = null;
 
 interface ActiveRenderer {
   resize(): void;
@@ -233,10 +286,41 @@ const sim = new GameSimulation(TOY_ARENAS[currentArenaIdx], {
   onRailLaunch: (overclocked) => audio.playRailLaunch(overclocked),
   onBoostRing: () => audio.playBoostRing(),
   onPrismShatter: (sliced) => audio.playPrismShatter(sliced),
-  onDeath: () => audio.playDeath(),
+  onAegisSave: () => audio.playCapacitorBurst(),
+  onDeath: () => {
+    audio.playDeath();
+    if (endlessRun && sim.status === 'gameover') {
+      endlessRun.totalScore += sim.score;
+      endlessRun.totalTimeSec += sim.elapsedSec;
+      endlessRun.bestComboInRun = Math.max(endlessRun.bestComboInRun, sim.maxCombo);
+      const { isNewBestSector, isNewBestScore } = recordEndlessRun(endlessRun, true);
+      if (gameoverTimer !== null) {
+        window.clearTimeout(gameoverTimer);
+      }
+      gameoverTimer = window.setTimeout(() => {
+        gameoverTimer = null;
+        openEndlessGameoverModal(isNewBestSector, isNewBestScore);
+      }, 450);
+    }
+  },
   onClear: () => {
     audio.playClear();
-    showClearBanner();
+    if (endlessRun) {
+      endlessRun.totalScore += sim.score;
+      endlessRun.clearedSectors += 1;
+      endlessRun.totalTimeSec += sim.elapsedSec;
+      endlessRun.bestComboInRun = Math.max(endlessRun.bestComboInRun, sim.maxCombo);
+      endlessRun.maxShield = sim.drone.maxShield;
+      endlessRun.shield = Math.min(
+        endlessRun.maxShield,
+        Math.round(sim.drone.shield) + 20 + sim.modifiers.sectorClearHealBonus
+      );
+      recordEndlessRun(endlessRun);
+      currentPerkChoices = rollPerkChoices(endlessRun.perks, endlessRun.stage, endlessRun.seed, 0, 3);
+      openPerkDraftModal();
+    } else {
+      showClearBanner();
+    }
   },
 });
 
@@ -352,6 +436,272 @@ function updateCampaignBadges(): void {
   levelSelectSummary.textContent = label;
 }
 
+function updateEndlessBadges(): void {
+  const records = loadEndlessRecords();
+  if (records.bestSector > 0 || records.bestScore > 0) {
+    titleEndlessBest.textContent = `∞ Best: Sector ${records.bestSector} · ${records.bestScore.toLocaleString()} pts`;
+    titleEndlessBest.classList.remove('hidden');
+    levelEndlessMeta.textContent = `Best: Sector ${records.bestSector} cleared · ${records.bestScore.toLocaleString()} pts (${records.totalRuns} runs) — procedural sectors, mutators & random perk drafts`;
+  } else {
+    titleEndlessBest.classList.add('hidden');
+    levelEndlessMeta.textContent =
+      'Procedural escalating sectors, mutators & random perk drafts between clears';
+  }
+}
+
+function renderPerksStrip(
+  container: HTMLElement,
+  perks: Partial<Record<PerkId, number>>,
+  emptyHint?: string
+): void {
+  container.innerHTML = '';
+  const entries = (Object.entries(perks) as [PerkId, number][]).filter(([, stacks]) => stacks > 0);
+  if (entries.length === 0) {
+    if (emptyHint) {
+      const empty = document.createElement('span');
+      empty.className = 'perk-owned-empty';
+      empty.textContent = emptyHint;
+      container.append(empty);
+    }
+    return;
+  }
+
+  for (const [perkId, stacks] of entries) {
+    const spec = getPerkSpec(perkId);
+    const chip = document.createElement('span');
+    chip.className = `hud-perk-chip rarity-${spec.rarity}`;
+    chip.title = `${spec.name} (Lv.${stacks}) — ${spec.description}`;
+    chip.textContent = `${spec.icon} ${spec.name}${stacks > 1 ? ` ×${stacks}` : ''}`;
+    container.append(chip);
+  }
+}
+
+function syncHudPerksBar(): void {
+  if (!endlessRun) {
+    hudPerksBar.innerHTML = '';
+    hudPerksBar.classList.add('hidden');
+    return;
+  }
+  const hasAny = Object.values(endlessRun.perks).some((v) => (v ?? 0) > 0);
+  if (!hasAny) {
+    hudPerksBar.innerHTML = '';
+    hudPerksBar.classList.add('hidden');
+    return;
+  }
+  renderPerksStrip(hudPerksBar, endlessRun.perks);
+  hudPerksBar.classList.remove('hidden');
+}
+
+function exitEndlessMode(): void {
+  if (gameoverTimer !== null) {
+    window.clearTimeout(gameoverTimer);
+    gameoverTimer = null;
+  }
+  endlessRun = null;
+  currentEndlessStage = null;
+  currentPerkChoices = [];
+  sim.setEndlessMode(false);
+  sim.setRunModifiers({ ...DEFAULT_RUN_MODIFIERS });
+  btnReset.textContent = '↻ Reset';
+  btnReset.title = 'Restart Arena (R)';
+  syncHudPerksBar();
+}
+
+function loadCurrentEndlessSector(): void {
+  if (!endlessRun) return;
+  const stageRes = generateProceduralArena(endlessRun.seed, endlessRun.stage);
+  currentEndlessStage = stageRes;
+
+  const mods = computeRunModifiers(endlessRun.perks, stageRes.difficulty.mutator);
+  sim.setRunModifiers(mods);
+  sim.loadArena(stageRes.arena, { carryShield: endlessRun.shield });
+  endlessRun.maxShield = sim.drone.maxShield;
+  endlessRun.shield = sim.drone.shield;
+
+  const mut = STAGE_MUTATORS[stageRes.difficulty.mutator];
+  const mutTag = stageRes.difficulty.mutator !== 'none' ? ` · ${mut.icon} ${mut.name}` : '';
+  arenaNamePill.textContent = `∞ S${endlessRun.stage} · ${stageRes.templateLabel}`;
+  readyArenaTitle.textContent = `SECTOR ${endlessRun.stage} · ${stageRes.templateLabel.toUpperCase()}`;
+  readyArenaSubtitle.textContent = `${stageRes.difficulty.tierLabel}${mutTag}${stageRes.difficulty.mutator !== 'none' ? ` — ${mut.description}` : ''}`;
+
+  const parts: string[] = [
+    `SHIELD <strong>${Math.round(endlessRun.shield)}/${Math.round(endlessRun.maxShield)}</strong>`,
+    `RUN SCORE <strong>${endlessRun.totalScore.toLocaleString()}</strong>`,
+    `SEED <strong>#${endlessRun.seed.toString(16).slice(0, 6).toUpperCase()}</strong>`,
+  ];
+  readyBestEl.innerHTML = parts.join(' · ');
+  readyBestEl.classList.remove('hidden');
+
+  stageBanner.classList.add('hidden');
+  activeModal = null;
+  inTitleScreen = false;
+  syncHudPerksBar();
+  syncThemeUI();
+  syncScreenOverlays();
+  lastTime = performance.now();
+  accumulator = 0;
+}
+
+function startEndlessRun(customSeed?: number): void {
+  ensureAudioStarted();
+  clearHeldInputs();
+  if (gameoverTimer !== null) {
+    window.clearTimeout(gameoverTimer);
+    gameoverTimer = null;
+  }
+  endlessRun = createEndlessRun(customSeed);
+  currentPerkChoices = [];
+  sim.setEndlessMode(true);
+  sim.setActiveGhost(null);
+  syncGhostUI();
+  btnReset.textContent = '↻ New Run';
+  btnReset.title = 'Start New Endless Run (R)';
+  inTitleScreen = false;
+  activeModal = null;
+  loadCurrentEndlessSector();
+  audio.playUiClick();
+}
+
+function renderPerkDraftModal(): void {
+  if (!endlessRun) return;
+  const mutBonus =
+    currentEndlessStage && currentEndlessStage.difficulty.mutator !== 'none'
+      ? ` · ${STAGE_MUTATORS[currentEndlessStage.difficulty.mutator].name}`
+      : '';
+  perkDraftTitle.textContent = `SECTOR ${endlessRun.clearedSectors} COMPLETE`;
+  perkDraftSummary.textContent = `${endlessRun.totalScore.toLocaleString()} pts · ${Math.round(endlessRun.shield)}/${Math.round(endlessRun.maxShield)} HP${mutBonus}`;
+
+  perkChoicesGrid.innerHTML = '';
+  currentPerkChoices.forEach((spec, idx) => {
+    const owned = endlessRun!.perks[spec.id] ?? 0;
+    const card = document.createElement('button');
+    card.type = 'button';
+    card.className = `perk-card rarity-${spec.rarity}`;
+
+    const top = document.createElement('div');
+    top.className = 'perk-card-top';
+    const badge = document.createElement('span');
+    badge.className = `perk-rarity-badge rarity-${spec.rarity}`;
+    badge.textContent = spec.rarity.toUpperCase();
+    const hotkey = document.createElement('span');
+    hotkey.className = 'perk-hotkey';
+    hotkey.textContent = `[${idx + 1}]`;
+    top.append(badge, hotkey);
+
+    const icon = document.createElement('div');
+    icon.className = 'perk-icon';
+    icon.textContent = spec.icon;
+
+    const name = document.createElement('div');
+    name.className = 'perk-name';
+    name.textContent = spec.name;
+
+    const level = document.createElement('div');
+    level.className = 'perk-level';
+    level.textContent =
+      owned > 0 ? `Lv.${owned} → Lv.${owned + 1} (max ${spec.maxStacks})` : `Lv.1 (max ${spec.maxStacks})`;
+
+    const desc = document.createElement('p');
+    desc.className = 'perk-desc';
+    desc.textContent = spec.description;
+
+    const cta = document.createElement('div');
+    cta.className = 'perk-pick-cta';
+    cta.textContent = 'Select Upgrade';
+
+    card.append(top, icon, name, level, desc, cta);
+    card.addEventListener('click', () => {
+      ensureAudioStarted();
+      pickPerk(spec.id);
+    });
+    perkChoicesGrid.append(card);
+  });
+
+  if (currentPerkChoices.length === 0) {
+    const maxed = document.createElement('p');
+    maxed.className = 'perk-owned-empty';
+    maxed.textContent = 'All perks maxed! Skip below to claim +25 Shield and continue.';
+    perkChoicesGrid.append(maxed);
+  }
+
+  perkRerollCount.textContent = String(endlessRun.rerollsLeft);
+  btnPerkReroll.disabled = endlessRun.rerollsLeft <= 0;
+  renderPerksStrip(perkDraftOwned, endlessRun.perks, 'No perks collected yet — draft your first upgrade above!');
+}
+
+function openPerkDraftModal(): void {
+  if (!endlessRun) return;
+  clearHeldInputs();
+  renderPerkDraftModal();
+  openModal('perk-draft');
+}
+
+function pickPerk(perkId: PerkId): void {
+  if (!endlessRun) return;
+  applyPerkChoice(endlessRun, perkId);
+  audio.playPerkPick();
+  endlessRun.stage += 1;
+  endlessRun.rerollIndex = 0;
+  currentPerkChoices = [];
+  loadCurrentEndlessSector();
+}
+
+function skipPerkDraft(): void {
+  if (!endlessRun) return;
+  ensureAudioStarted();
+  endlessRun.shield = Math.min(endlessRun.maxShield, endlessRun.shield + 25);
+  endlessRun.stage += 1;
+  endlessRun.rerollIndex = 0;
+  currentPerkChoices = [];
+  loadCurrentEndlessSector();
+  audio.playUiClick();
+}
+
+function rerollPerkDraft(): void {
+  if (!endlessRun || endlessRun.rerollsLeft <= 0) return;
+  ensureAudioStarted();
+  endlessRun.rerollsLeft -= 1;
+  endlessRun.rerollIndex += 1;
+  currentPerkChoices = rollPerkChoices(
+    endlessRun.perks,
+    endlessRun.stage,
+    endlessRun.seed,
+    endlessRun.rerollIndex,
+    3
+  );
+  renderPerkDraftModal();
+  audio.playUiClick();
+}
+
+function openEndlessGameoverModal(isNewBestSector: boolean, isNewBestScore: boolean): void {
+  if (!endlessRun || inTitleScreen) return;
+  clearHeldInputs();
+  updateEndlessBadges();
+  gameoverTitle.textContent = `REACHED SECTOR ${endlessRun.stage}`;
+
+  if (isNewBestSector || isNewBestScore) {
+    gameoverRecordBadge.textContent =
+      isNewBestSector && isNewBestScore
+        ? 'NEW BEST!'
+        : isNewBestSector
+          ? 'NEW BEST SECTOR!'
+          : 'NEW HIGH SCORE!';
+    gameoverRecordBadge.classList.remove('hidden');
+  } else {
+    gameoverRecordBadge.classList.add('hidden');
+  }
+
+  const lines = [
+    `SECTORS CLEARED: <strong>${endlessRun.clearedSectors}</strong>`,
+    `TOTAL SCORE: <strong>${endlessRun.totalScore.toLocaleString()}</strong>`,
+    `RUN TIME: <strong>${formatTime(endlessRun.totalTimeSec)}</strong>`,
+    `BEST COMBO: <strong>${endlessRun.bestComboInRun}x</strong>`,
+  ];
+  gameoverStats.innerHTML = lines.join('<br/>');
+  renderPerksStrip(gameoverPerks, endlessRun.perks, 'No perks drafted in this run.');
+  openModal('endless-gameover');
+}
+
 function updateReadyCardCopy(): void {
   arenaNamePill.textContent = sim.arena.name;
   readyArenaTitle.textContent = sim.arena.name.toUpperCase();
@@ -398,6 +748,8 @@ function syncScreenOverlays(): void {
   levelSelectModal.classList.toggle('hidden', activeModal !== 'levels');
   guideModal.classList.toggle('hidden', activeModal !== 'guide');
   settingsModal.classList.toggle('hidden', activeModal !== 'settings');
+  perkDraftModal.classList.toggle('hidden', activeModal !== 'perk-draft');
+  gameoverModal.classList.toggle('hidden', activeModal !== 'endless-gameover');
   document.body.classList.toggle('in-title', inTitleScreen);
 }
 
@@ -405,6 +757,7 @@ function openModal(modal: ModalKind): void {
   clearHeldInputs();
   activeModal = modal;
   if (modal === 'levels') {
+    updateEndlessBadges();
     renderLevelGrid();
   }
   syncScreenOverlays();
@@ -423,12 +776,17 @@ function closeModal(): void {
 }
 
 function showTitleScreen(): void {
+  if (gameoverTimer !== null) {
+    window.clearTimeout(gameoverTimer);
+    gameoverTimer = null;
+  }
   clearHeldInputs();
   stageBanner.classList.add('hidden');
   tuningPanel.classList.add('hidden');
   activeModal = null;
   inTitleScreen = true;
   updateCampaignBadges();
+  updateEndlessBadges();
   syncScreenOverlays();
   audio.updateTetherHum(false, 0, false);
   audio.updateRailGrind(false, 0, false);
@@ -437,6 +795,7 @@ function showTitleScreen(): void {
 
 function startCampaignOrNext(): void {
   ensureAudioStarted();
+  exitEndlessMode();
   const firstUncleared = TOY_ARENAS.findIndex((a) => {
     const p = getArenaProgress(a.id);
     return !p || p.clears === 0;
@@ -461,7 +820,7 @@ function renderLevelGrid(): void {
 
     const card = document.createElement('div');
     card.className = 'level-card';
-    if (arena.id === sim.arena.id && !inTitleScreen) {
+    if (arena.id === sim.arena.id && !inTitleScreen && !endlessRun) {
       card.classList.add('active');
     }
 
@@ -534,6 +893,7 @@ function renderLevelGrid(): void {
 function selectArena(index: number): void {
   const all = getAllArenas();
   if (all.length === 0) return;
+  exitEndlessMode();
   currentArenaIdx = ((index % all.length) + all.length) % all.length;
   sim.loadArena(all[currentArenaIdx]);
   sim.arena.themeId = DEFAULT_THEME_ID;
@@ -604,6 +964,7 @@ function openEditor(): void {
   if (!devMode) return;
   ensureAudioStarted();
   clearHeldInputs();
+  exitEndlessMode();
   activeModal = null;
   inTitleScreen = false;
   stageBanner.classList.add('hidden');
@@ -760,6 +1121,34 @@ window.addEventListener('keydown', (e) => {
     return;
   }
 
+  // Lock out Escape / Guide / Levels shortcuts while drafting a perk so draft state is never lost
+  if (activeModal === 'perk-draft') {
+    if (!e.ctrlKey && !e.metaKey && !e.altKey && (e.code === 'Digit1' || e.code === 'Digit2' || e.code === 'Digit3')) {
+      const pickIdx = Number(e.code.slice(-1)) - 1;
+      const choice = currentPerkChoices[pickIdx];
+      if (choice) {
+        e.preventDefault();
+        ensureAudioStarted();
+        pickPerk(choice.id);
+      }
+    }
+    return;
+  }
+
+  if (activeModal === 'endless-gameover') {
+    if (e.code === 'Enter' || e.code === 'Space') {
+      e.preventDefault();
+      startEndlessRun();
+    } else if (e.code === 'Escape') {
+      e.preventDefault();
+      ensureAudioStarted();
+      exitEndlessMode();
+      showTitleScreen();
+      audio.playUiClick();
+    }
+    return;
+  }
+
   if (e.code === 'Escape') {
     e.preventDefault();
     ensureAudioStarted();
@@ -812,7 +1201,11 @@ window.addEventListener('keydown', (e) => {
     audio.playUiClick();
   } else if (e.code === 'KeyR') {
     stageBanner.classList.add('hidden');
-    sim.reset();
+    if (endlessRun) {
+      startEndlessRun();
+    } else {
+      sim.reset();
+    }
     audio.playUiClick();
   } else if (e.code === 'KeyG' && !e.ctrlKey && !e.metaKey && !e.altKey) {
     toggleGhost();
@@ -824,7 +1217,7 @@ window.addEventListener('keydown', (e) => {
     toggleBgm();
   } else if (e.code === 'KeyM') {
     toggleMasterMute();
-  } else if (/^[1-9]$/.test(e.key)) {
+  } else if (!endlessRun && /^[1-9]$/.test(e.key)) {
     const targetIdx = Number(e.key) - 1;
     if (targetIdx < getAllArenas().length) {
       selectArena(targetIdx);
@@ -872,12 +1265,18 @@ btnSettings.addEventListener('click', () => {
 btnReset.addEventListener('click', () => {
   ensureAudioStarted();
   stageBanner.classList.add('hidden');
-  sim.reset();
+  if (endlessRun) {
+    startEndlessRun();
+  } else {
+    sim.reset();
+  }
   audio.playUiClick();
 });
 
 // Title screen buttons
 btnStartGame.addEventListener('click', () => startCampaignOrNext());
+btnStartEndless.addEventListener('click', () => startEndlessRun());
+btnLevelsEndless.addEventListener('click', () => startEndlessRun());
 btnOpenLevels.addEventListener('click', () => {
   ensureAudioStarted();
   openModal('levels');
@@ -929,6 +1328,33 @@ for (const backdrop of [levelSelectModal, guideModal, settingsModal]) {
     }
   });
 }
+
+// Endless Perk Draft & Run Over actions
+btnPerkReroll.addEventListener('click', () => rerollPerkDraft());
+btnPerkSkip.addEventListener('click', () => skipPerkDraft());
+btnPerkQuit.addEventListener('click', () => {
+  ensureAudioStarted();
+  if (endlessRun) {
+    recordEndlessRun(endlessRun, true);
+  }
+  exitEndlessMode();
+  showTitleScreen();
+  audio.playUiClick();
+});
+
+btnGameoverMenu.addEventListener('click', () => {
+  ensureAudioStarted();
+  exitEndlessMode();
+  showTitleScreen();
+  audio.playUiClick();
+});
+btnGameoverLevels.addEventListener('click', () => {
+  ensureAudioStarted();
+  exitEndlessMode();
+  openModal('levels');
+  audio.playUiClick();
+});
+btnGameoverRetry.addEventListener('click', () => startEndlessRun());
 
 // Settings controls
 btnSettingGhost.addEventListener('click', () => toggleGhost());
@@ -1056,6 +1482,7 @@ buildTuningUI();
 sim.arena.themeId = DEFAULT_THEME_ID;
 applyArenaGhost(sim.arena.id);
 updateCampaignBadges();
+updateEndlessBadges();
 updateReadyCardCopy();
 syncThemeUI();
 syncGhostUI();
@@ -1094,7 +1521,8 @@ function getContextualHint(): string | null {
 }
 
 function updateHUD(): void {
-  scoreEl.textContent = sim.score.toLocaleString();
+  const displayScore = endlessRun ? endlessRun.totalScore + sim.score : sim.score;
+  scoreEl.textContent = displayScore.toLocaleString();
   shieldEl.textContent = String(Math.round(sim.drone.shield));
   speedEl.textContent = `${Math.round(len(sim.drone.vel))} u/s`;
   shieldBar.style.width = `${(sim.drone.shield / sim.drone.maxShield) * 100}%`;
@@ -1122,14 +1550,18 @@ function updateHUD(): void {
   const prismsLeft = sim.remainingPrisms();
   const baseObjective =
     left === 0
-      ? 'ALL SHARDS CLEARED!'
+      ? 'ALL STARS CLEARED!'
       : prismsLeft > 0
-        ? `${left} shards · ${prismsLeft} prisms`
-        : `${left} shards to go`;
-  objectiveEl.textContent =
-    sim.drone.magnetTimer > 0
-      ? `${baseObjective} · 🧲 MAGNET ${sim.drone.magnetTimer.toFixed(1)}s`
-      : baseObjective;
+        ? `${left} stars · ${prismsLeft} prisms`
+        : `${left} stars to go`;
+  const statusExtras: string[] = [baseObjective];
+  if (sim.drone.magnetTimer > 0) {
+    statusExtras.push(`🧲 MAGNET ${sim.drone.magnetTimer.toFixed(1)}s`);
+  }
+  if (sim.aegisChargesLeft > 0) {
+    statusExtras.push('💎 AEGIS');
+  }
+  objectiveEl.textContent = statusExtras.join(' · ');
 
   readyCard.classList.toggle('hidden', sim.status !== 'ready' || isGameplayPaused());
 }

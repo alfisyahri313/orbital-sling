@@ -263,7 +263,63 @@ export interface InputState {
   hasMouseMoved: boolean;
 }
 
-export type PhaseStatus = 'ready' | 'playing' | 'cleared' | 'respawning';
+export type PhaseStatus = 'ready' | 'playing' | 'cleared' | 'respawning' | 'gameover';
+
+export interface RunModifiers {
+  maxShieldBonus: number;
+  latchRangeBonus: number;
+  releaseWindowBonusDeg: number;
+  apexBoostBonus: number;
+  surgeSpeedBonus: number;
+  cruiseSpeedMult: number;
+  comboTimerBonusSec: number;
+  scoreMult: number;
+  pulseCooldownMult: number;
+  pulseRadiusBonus: number;
+  magnetDurationBonusSec: number;
+  magnetRangeBonus: number;
+  startSectorMagnetSec: number;
+  capacitorChargeMult: number;
+  capacitorShieldBonus: number;
+  capacitorScoreBonus: number;
+  railSpeedMult: number;
+  railPassiveVacuumRadius: number;
+  railSurgeBonusSec: number;
+  starSiphonInterval: number;
+  prismSurgeSec: number;
+  prismShieldBonus: number;
+  prismScoreBonus: number;
+  aegisChargesPerSector: number;
+  sectorClearHealBonus: number;
+}
+
+export const DEFAULT_RUN_MODIFIERS: RunModifiers = {
+  maxShieldBonus: 0,
+  latchRangeBonus: 0,
+  releaseWindowBonusDeg: 0,
+  apexBoostBonus: 0,
+  surgeSpeedBonus: 0,
+  cruiseSpeedMult: 1,
+  comboTimerBonusSec: 0,
+  scoreMult: 1,
+  pulseCooldownMult: 1,
+  pulseRadiusBonus: 0,
+  magnetDurationBonusSec: 0,
+  magnetRangeBonus: 0,
+  startSectorMagnetSec: 0,
+  capacitorChargeMult: 1,
+  capacitorShieldBonus: 0,
+  capacitorScoreBonus: 0,
+  railSpeedMult: 1,
+  railPassiveVacuumRadius: 0,
+  railSurgeBonusSec: 0,
+  starSiphonInterval: 0,
+  prismSurgeSec: 0,
+  prismShieldBonus: 0,
+  prismScoreBonus: 0,
+  aegisChargesPerSector: 0,
+  sectorClearHealBonus: 0,
+};
 
 export interface SimulationCallbacks {
   onLatch?: (hubType: HubType) => void;
@@ -279,6 +335,7 @@ export interface SimulationCallbacks {
   onRailLaunch?: (overclocked: boolean) => void;
   onBoostRing?: () => void;
   onPrismShatter?: (sliced: boolean) => void;
+  onAegisSave?: () => void;
   onDeath?: () => void;
   onClear?: () => void;
 }

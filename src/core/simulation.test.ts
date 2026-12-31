@@ -1,5 +1,6 @@
 import { describe, expect, it, vi } from 'vitest';
 import { dot, len, normalize, sub } from './math';
+import { computeRunModifiers } from './perks';
 import { FIXED_DT, GameSimulation } from './simulation';
 import type { ArenaDefinition, InputState } from './types';
 
@@ -475,5 +476,81 @@ describe('GameSimulation', () => {
     const velDir = normalize(sim.drone.vel);
     const toTarget = normalize(sub(rg.targetPoint, sim.drone.pos));
     expect(dot(velDir, toTarget)).toBeGreaterThan(0.95);
+  });
+
+  it('applies Clay Plating maxShieldBonus and carryShield across Endless sectors', () => {
+    const sim = new GameSimulation(makeArena());
+    sim.setEndlessMode(true);
+    sim.setRunModifiers(computeRunModifiers({ 'reinforced-hull': 2 }));
+    sim.loadArena(makeArena(), { carryShield: 120 });
+
+    expect(sim.drone.maxShield).toBe(160);
+    expect(sim.drone.shield).toBe(120);
+
+    // Clamp carryShield to maxShield if higher
+    sim.loadArena(makeArena(), { carryShield: 999 });
+    expect(sim.drone.shield).toBe(160);
+  });
+
+  it('triggers Clay Aegis save on first fatal hit and enters gameover on second fatal hit in Endless mode', () => {
+    const onAegisSave = vi.fn();
+    const onDeath = vi.fn();
+    const hazardCorridor = makeArena({
+      walls: [
+        { a: { x: 40, y: -200 }, b: { x: 40, y: 200 }, kind: 'hazard' },
+        { a: { x: -40, y: -200 }, b: { x: -40, y: 200 }, kind: 'hazard' },
+      ],
+    });
+    const sim = new GameSimulation(hazardCorridor, { onAegisSave, onDeath });
+    sim.setEndlessMode(true);
+    sim.setRunModifiers(computeRunModifiers({ 'shield-aegis': 1 }));
+    sim.loadArena(hazardCorridor, { carryShield: 50 });
+
+    expect(sim.aegisChargesLeft).toBe(1);
+
+    // First hit would be lethal (50 - 50 <= 0) -> Aegis saves with 40 shield and 1.8s invuln
+    sim.step(FIXED_DT, makeInput({ primaryHeld: true }));
+    stepFrames(sim, 20, makeInput({ primaryHeld: false }));
+    expect(onAegisSave).toHaveBeenCalledTimes(1);
+    expect(sim.aegisChargesLeft).toBe(0);
+    expect(sim.drone.shield).toBe(40);
+    expect(sim.drone.invulnTimer).toBeGreaterThan(1.0);
+    expect(sim.status).toBe('playing');
+
+    // Wait out 1.8s invuln and hit hazard again -> gameover (no auto-respawn in Endless)
+    stepFrames(sim, 240, makeInput({ primaryHeld: false }));
+    expect(sim.drone.shield).toBe(0);
+    expect(sim.status).toBe('gameover');
+    expect(onDeath).toHaveBeenCalledTimes(1);
+  });
+
+  it('heals shield via Star Siphon every 12 collected stars at Lv.1', () => {
+    const stars = Array.from({ length: 13 }, (_, i) => ({
+      id: `s${i}`,
+      pos: { x: 40 + i * 20, y: 0 },
+      color: '#ffd93d',
+      value: 25,
+    }));
+    const arena = makeArena({ shards: stars });
+    const sim = new GameSimulation(arena);
+    sim.setEndlessMode(true);
+    sim.setRunModifiers(computeRunModifiers({ 'star-siphon': 1 }));
+    sim.loadArena(arena, { carryShield: 60 });
+
+    sim.step(FIXED_DT, makeInput({ primaryHeld: true }));
+    stepFrames(sim, 90, makeInput({ primaryHeld: false }));
+
+    expect(sim.shards.filter((s) => s.collected).length).toBeGreaterThanOrEqual(12);
+    expect(sim.drone.shield).toBe(70);
+  });
+
+  it('grants sector-start magnet and expanded range with Super Magnet perk', () => {
+    const sim = new GameSimulation(makeArena());
+    sim.setEndlessMode(true);
+    sim.setRunModifiers(computeRunModifiers({ 'magnet-overdrive': 2 }));
+    sim.loadArena(makeArena());
+
+    expect(sim.drone.magnetTimer).toBeCloseTo(7.0, 2);
+    expect(sim.getEffectiveMagnetRange()).toBe(480);
   });
 });

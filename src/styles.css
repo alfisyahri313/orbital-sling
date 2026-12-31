@@ -1722,3 +1722,347 @@ body.theme-clay .toggle-btn.active {
     align-items: flex-start;
   }
 }
+
+/* ==========================================================================
+   ENDLESS ROGUELITE MODE, PERK DRAFT & RUN OVER STYLES (CLAY COSMOS)
+   ========================================================================== */
+.hud-left-stack {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 6px;
+  pointer-events: auto;
+  max-width: calc(50vw - 140px);
+}
+
+.hud-perks-bar {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px;
+}
+
+.hud-perk-chip {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  padding: 2px 7px;
+  border-radius: 999px;
+  font-family: var(--font-mono);
+  font-size: 10px;
+  font-weight: 700;
+  color: #fff3d6;
+  background: rgba(42, 24, 22, 0.9);
+  border: 1px solid rgba(240, 194, 123, 0.55);
+  box-shadow: 0 2px 8px rgba(0, 0, 0, 0.35);
+}
+
+.hud-perk-chip.rarity-rare {
+  border-color: #4db8ff;
+  color: #d6f0ff;
+}
+
+.hud-perk-chip.rarity-epic {
+  border-color: #ff9c6b;
+  color: #ffe2b8;
+  background: rgba(88, 36, 26, 0.92);
+}
+
+.title-badge-row {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: center;
+  gap: 8px;
+  margin-bottom: 16px;
+}
+
+.title-badge-row .title-campaign-stars {
+  margin-bottom: 0;
+}
+
+.title-endless-best {
+  display: inline-block;
+  padding: 5px 14px;
+  border-radius: 999px;
+  font-size: 12px;
+  font-weight: 700;
+  letter-spacing: 0.6px;
+  color: #ffd5bd;
+  background: rgba(224, 90, 43, 0.2);
+  border: 1px solid rgba(255, 138, 91, 0.58);
+}
+
+.title-primary-row {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: center;
+  gap: 10px;
+  width: 100%;
+}
+
+.title-primary-row .title-primary-btn {
+  width: auto;
+  min-width: 205px;
+  flex: 1 1 205px;
+}
+
+.endless-btn {
+  font-family: var(--font-mono);
+  font-size: 12px;
+  font-weight: 800;
+  padding: 9px 16px;
+  border-radius: 10px;
+  cursor: pointer;
+  color: #fffaf0;
+  border: 1.5px solid #ffd599;
+  background: linear-gradient(180deg, #e5703a, #b8421b);
+  box-shadow:
+    inset 0 2px 0 rgba(255, 245, 218, 0.35),
+    inset 0 -3px 0 rgba(78, 22, 8, 0.6),
+    0 6px 18px rgba(224, 90, 43, 0.32);
+  transition: transform 0.12s ease, filter 0.12s ease;
+}
+
+.endless-btn:hover {
+  filter: brightness(1.08);
+  transform: translateY(-1px);
+}
+
+.endless-btn:active {
+  transform: translateY(1px);
+}
+
+.level-endless-banner {
+  margin: 14px 22px 0;
+  padding: 13px 16px;
+  border-radius: 14px;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 14px;
+  background: linear-gradient(135deg, rgba(132, 48, 28, 0.55), rgba(52, 26, 26, 0.85));
+  border: 1.5px solid rgba(255, 168, 110, 0.65);
+  box-shadow: inset 0 1px 0 rgba(255, 240, 210, 0.2);
+}
+
+.level-endless-title {
+  font-family: var(--font-mono);
+  font-size: 14px;
+  font-weight: 800;
+  letter-spacing: 0.08em;
+  color: #ffe2a8;
+}
+
+.level-endless-desc {
+  font-size: 11.5px;
+  color: rgba(255, 232, 206, 0.85);
+  margin-top: 2px;
+}
+
+/* Perk Draft Grid */
+.perk-grid {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 14px;
+  padding: 20px 22px 12px;
+  overflow-y: auto;
+}
+
+.perk-card {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  text-align: left;
+  gap: 8px;
+  padding: 16px;
+  border-radius: 16px;
+  cursor: pointer;
+  color: #fff6e6;
+  background: linear-gradient(180deg, rgba(64, 37, 31, 0.92), rgba(38, 22, 21, 0.96));
+  border: 2px solid rgba(240, 194, 123, 0.45);
+  box-shadow:
+    inset 0 2px 0 rgba(255, 244, 216, 0.18),
+    0 8px 20px rgba(0, 0, 0, 0.42);
+  transition: transform 0.14s ease, border-color 0.14s ease, box-shadow 0.14s ease;
+}
+
+.perk-card:hover {
+  transform: translateY(-4px);
+  border-color: #ffd93d;
+  box-shadow:
+    inset 0 2px 0 rgba(255, 248, 224, 0.3),
+    0 12px 26px rgba(0, 0, 0, 0.55),
+    0 0 18px rgba(255, 217, 61, 0.22);
+}
+
+.perk-card.rarity-rare {
+  border-color: rgba(77, 184, 255, 0.65);
+  background: linear-gradient(180deg, rgba(36, 52, 74, 0.92), rgba(24, 30, 44, 0.96));
+}
+
+.perk-card.rarity-rare:hover {
+  border-color: #7cd4ff;
+  box-shadow:
+    inset 0 2px 0 rgba(210, 240, 255, 0.28),
+    0 12px 26px rgba(0, 0, 0, 0.55),
+    0 0 20px rgba(77, 184, 255, 0.3);
+}
+
+.perk-card.rarity-epic {
+  border-color: rgba(255, 138, 91, 0.85);
+  background: linear-gradient(180deg, rgba(96, 40, 32, 0.94), rgba(50, 22, 24, 0.97));
+}
+
+.perk-card.rarity-epic:hover {
+  border-color: #ffd54f;
+  box-shadow:
+    inset 0 2px 0 rgba(255, 232, 180, 0.35),
+    0 12px 28px rgba(0, 0, 0, 0.6),
+    0 0 24px rgba(255, 138, 91, 0.38);
+}
+
+.perk-card-top {
+  width: 100%;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 6px;
+}
+
+.perk-rarity-badge {
+  padding: 2px 8px;
+  border-radius: 999px;
+  font-family: var(--font-mono);
+  font-size: 9.5px;
+  font-weight: 800;
+  letter-spacing: 0.1em;
+  text-transform: uppercase;
+  background: rgba(255, 217, 61, 0.16);
+  color: #ffe082;
+  border: 1px solid rgba(255, 217, 61, 0.45);
+}
+
+.perk-card.rarity-rare .perk-rarity-badge {
+  background: rgba(77, 184, 255, 0.18);
+  color: #a6e1ff;
+  border-color: rgba(77, 184, 255, 0.55);
+}
+
+.perk-card.rarity-epic .perk-rarity-badge {
+  background: rgba(255, 122, 71, 0.24);
+  color: #ffd29d;
+  border-color: rgba(255, 148, 97, 0.72);
+}
+
+.perk-hotkey {
+  font-family: var(--font-mono);
+  font-size: 10px;
+  font-weight: 700;
+  padding: 1px 6px;
+  border-radius: 5px;
+  color: #e6c9aa;
+  background: rgba(0, 0, 0, 0.32);
+  border: 1px solid rgba(240, 194, 123, 0.35);
+}
+
+.perk-icon {
+  font-size: 28px;
+  line-height: 1;
+  margin-top: 2px;
+}
+
+.perk-name {
+  margin: 0;
+  font-size: 15.5px;
+  font-weight: 800;
+  color: #fff6e0;
+}
+
+.perk-level {
+  font-family: var(--font-mono);
+  font-size: 10.5px;
+  font-weight: 700;
+  color: #ffd93d;
+}
+
+.perk-desc {
+  margin: 0;
+  font-size: 12px;
+  line-height: 1.45;
+  color: rgba(246, 228, 206, 0.88);
+  flex: 1;
+}
+
+.perk-pick-cta {
+  margin-top: 6px;
+  font-family: var(--font-mono);
+  font-size: 11px;
+  font-weight: 800;
+  color: #7dffb3;
+  letter-spacing: 0.06em;
+}
+
+.perk-owned-strip {
+  padding: 6px 22px 10px;
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+  min-height: 12px;
+}
+
+.perk-owned-empty {
+  font-size: 11px;
+  color: rgba(230, 201, 170, 0.65);
+  font-family: var(--font-mono);
+}
+
+.perk-footer {
+  justify-content: space-between;
+  flex-wrap: wrap;
+}
+
+.perk-footer-right {
+  display: flex;
+  gap: 8px;
+  flex-wrap: wrap;
+}
+
+.perk-footer button:disabled {
+  opacity: 0.42;
+  cursor: not-allowed;
+}
+
+.gameover-stats {
+  padding: 16px 22px 8px;
+  font-family: var(--font-mono);
+  font-size: 13px;
+  line-height: 1.8;
+  color: #fff3d6;
+  text-align: center;
+}
+
+.gameover-footer {
+  justify-content: space-between;
+  flex-wrap: wrap;
+}
+
+@media (max-width: 760px) {
+  .perk-grid {
+    grid-template-columns: 1fr;
+    padding: 14px 16px 8px;
+  }
+
+  .level-endless-banner {
+    margin: 10px 14px 0;
+    flex-direction: column;
+    align-items: stretch;
+  }
+
+  .hud-left-stack {
+    max-width: 100%;
+  }
+
+  .perk-footer,
+  .gameover-footer {
+    justify-content: center;
+  }
+}

@@ -2612,7 +2612,8 @@ export class GameRenderer3D {
 
       const isAttached = sim.drone.tether?.hubId === hub.id;
       const isNearest = sim.nearestHubId === hub.id && !sim.drone.tether;
-      const effectiveRange = Math.max(hub.latchRadius, sim.tuning.latchRange);
+      const effectiveRange =
+        Math.max(hub.latchRadius, sim.tuning.latchRange) + sim.modifiers.latchRangeBonus;
 
       // Decorative idle spin uses stop-motion decorTime in Clay Cosmos; attached spin stays smooth!
       const spinTime = isAttached ? sim.simTime : decorTime;
@@ -3218,7 +3219,7 @@ export class GameRenderer3D {
     const accentHex = isNow ? 0x7dffb3 : rg.finishHubStarsFirst ? 0xffd93d : 0x56f0b0;
 
     // 1. Update orbit release window arc (+-15 deg around releaseAngle)
-    const halfWin = (15 * Math.PI) / 180;
+    const halfWin = ((15 + sim.modifiers.releaseWindowBonusDeg) * Math.PI) / 180;
     const posAttr = this.releaseArcGeo.getAttribute('position') as THREE.BufferAttribute;
     const segs = 24;
     for (let i = 0; i <= segs; i++) {

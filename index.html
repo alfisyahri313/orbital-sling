@@ -41,7 +41,10 @@
 
       <!-- Streamlined Player Toolbar (Strict 2.5D) -->
       <div class="hud-toolbar">
-        <div id="hud-arena-name" class="arena-pill">1 · Solar Cradle</div>
+        <div class="hud-left-stack">
+          <div id="hud-arena-name" class="arena-pill">1 · Solar Cradle</div>
+          <div id="hud-perks-bar" class="hud-perks-bar hidden" aria-label="Active Run Perks"></div>
+        </div>
         <div class="tool-actions">
           <button id="btn-menu" class="icon-btn" title="Main Menu">☰ Menu</button>
           <button id="btn-levels" class="icon-btn" title="Level Select (L)">◎ Levels</button>
@@ -63,11 +66,17 @@
             <div class="title-kicker">2.5D ORBITAL SLINGSHOT ARCADE</div>
             <h1 class="title-logo">ORBITAL SLING</h1>
             <p class="title-tagline">
-              Latch onto orbital hubs, ride high-speed Mag-Rails, slice prisms with your tether beam, and master every flow path.
+              Latch onto orbital hubs, ride high-speed Mag-Rails, slice prisms with your tether beam, and master Campaign or Endless Roguelite runs.
             </p>
-            <div id="title-campaign-stars" class="title-campaign-stars">0 / 12 ★</div>
+            <div class="title-badge-row">
+              <div id="title-campaign-stars" class="title-campaign-stars">0 / 12 ★</div>
+              <div id="title-endless-best" class="title-endless-best hidden">∞ Best: Sector 0</div>
+            </div>
             <div class="title-actions">
-              <button id="btn-start-game" class="primary-btn title-primary-btn" type="button">▶ START GAME</button>
+              <div class="title-primary-row">
+                <button id="btn-start-game" class="primary-btn title-primary-btn" type="button">▶ CAMPAIGN</button>
+                <button id="btn-start-endless" class="endless-btn title-primary-btn" type="button">∞ ENDLESS ROGUE</button>
+              </div>
               <div class="title-secondary-row">
                 <button id="btn-open-levels" class="secondary-btn" type="button">◎ LEVEL SELECT</button>
                 <button id="btn-open-guide" class="secondary-btn" type="button">📖 GAME GUIDE</button>
@@ -109,6 +118,15 @@
             </div>
             <div id="level-select-summary" class="modal-summary">0 / 12 ★</div>
             <button id="btn-close-levels" class="close-btn" type="button" aria-label="Close Level Select">✕</button>
+          </div>
+          <div class="level-endless-banner">
+            <div class="level-endless-info">
+              <div class="level-endless-title">∞ ENDLESS ROGUELITE</div>
+              <div id="level-endless-meta" class="level-endless-desc">
+                Procedural escalating sectors, mutators &amp; random perk drafts between clears
+              </div>
+            </div>
+            <button id="btn-levels-endless" class="endless-btn" type="button">∞ Start Endless Run</button>
           </div>
           <div id="level-grid" class="level-grid"></div>
         </div>
@@ -361,6 +379,20 @@
                   <h4>Stars, Grades &amp; Ghost</h4>
                   <p><strong>1★</strong> Clear · <strong>2★</strong> Beat Par <em>or</em> No Damage · <strong>3★</strong> Beat Par <em>and</em> No Damage. Reach <strong>Combo 6+</strong> with 3★ for <strong>S Grade</strong>. Your fastest run becomes a glowing <strong>Ghost</strong> you can race against!</p>
                 </article>
+                <article class="guide-card">
+                  <div class="guide-card-head">
+                    <div class="guide-visual">
+                      <svg class="guide-svg" viewBox="0 0 64 64" aria-hidden="true">
+                        <path d="M19 32c0-6 5-10 10-7l6 14c5 3 10-1 10-7s-5-10-10-7l-6 14c-5 3-10-1-10-7z" fill="none" stroke="#ff9c6b" stroke-width="4" stroke-linecap="round" stroke-linejoin="round"/>
+                        <circle cx="22" cy="18" r="3" fill="#ffd93d"/>
+                        <circle cx="44" cy="46" r="3" fill="#7dffb3"/>
+                      </svg>
+                    </div>
+                    <div class="guide-badge magenta">∞ Rogue</div>
+                  </div>
+                  <h4>Endless Roguelite</h4>
+                  <p>Climb infinite procedural sectors with escalating hazards, mutators, and carried-over shield. After each clear, draft <strong>1 of 3 random perks</strong> (or reroll) to stack game-changing builds!</p>
+                </article>
               </div>
             </section>
           </div>
@@ -491,6 +523,48 @@
           <button id="btn-banner-retry" class="primary-btn">Replay (R)</button>
           <button id="btn-banner-levels" class="secondary-btn">Level Select</button>
           <button id="btn-banner-next" class="secondary-btn">Next Arena →</button>
+        </div>
+      </div>
+
+      <!-- Endless Roguelite Perk Draft Modal -->
+      <div id="perk-draft-modal" class="modal-backdrop hidden" role="dialog" aria-modal="true" aria-labelledby="perk-draft-title">
+        <div class="modal-card modal-wide modal-scroll">
+          <div class="modal-header">
+            <div>
+              <div class="modal-kicker">SECTOR CLEARED · CHOOSE A PERK</div>
+              <h2 id="perk-draft-title" class="modal-title">SECTOR 1 COMPLETE</h2>
+            </div>
+            <div id="perk-draft-summary" class="modal-summary">0 pts</div>
+          </div>
+          <div id="perk-choices-grid" class="perk-grid"></div>
+          <div id="perk-draft-owned" class="perk-owned-strip"></div>
+          <div class="modal-footer perk-footer">
+            <button id="btn-perk-quit" class="secondary-btn" type="button">☰ End Run</button>
+            <div class="perk-footer-right">
+              <button id="btn-perk-reroll" class="secondary-btn" type="button">🎲 Reroll (<span id="perk-reroll-count">1</span>)</button>
+              <button id="btn-perk-skip" class="primary-btn" type="button">Skip (+25 Shield)</button>
+            </div>
+          </div>
+        </div>
+      </div>
+
+      <!-- Endless Run Over Modal -->
+      <div id="endless-gameover-modal" class="modal-backdrop hidden" role="dialog" aria-modal="true" aria-labelledby="gameover-title">
+        <div class="modal-card">
+          <div class="modal-header">
+            <div>
+              <div class="modal-kicker">ENDLESS RUN ENDED</div>
+              <h2 id="gameover-title" class="modal-title">SECTOR 1</h2>
+            </div>
+            <div id="gameover-record-badge" class="modal-summary hidden">NEW BEST!</div>
+          </div>
+          <div id="gameover-stats" class="gameover-stats"></div>
+          <div id="gameover-perks" class="perk-owned-strip"></div>
+          <div class="modal-footer gameover-footer">
+            <button id="btn-gameover-menu" class="secondary-btn" type="button">☰ Menu</button>
+            <button id="btn-gameover-levels" class="secondary-btn" type="button">◎ Levels</button>
+            <button id="btn-gameover-retry" class="endless-btn" type="button">∞ New Endless Run</button>
+          </div>
         </div>
       </div>
     </div>

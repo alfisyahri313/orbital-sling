@@ -23,6 +23,7 @@ import {
   wrapPositiveAngle,
 } from './orbitMath';
 import {
+  DEFAULT_RUN_MODIFIERS,
   DEFAULT_TUNING,
   type ArenaDefinition,
   type BoostRing,
@@ -41,6 +42,7 @@ import {
   type PulseRing,
   type RecoveryTarget,
   type ReleaseGuidance,
+  type RunModifiers,
   type Shard,
   type SightlinePreview,
   type SimulationCallbacks,
@@ -56,6 +58,9 @@ const MAX_GHOST_RAW_SAMPLES = 1800;
 export class GameSimulation {
   public arena!: ArenaDefinition;
   public tuning: TuningConfig = { ...DEFAULT_TUNING };
+  public modifiers: RunModifiers = { ...DEFAULT_RUN_MODIFIERS };
+  public endlessMode = false;
+  public aegisChargesLeft = 0;
   public status: PhaseStatus = 'ready';
 
   public drone!: DroneState;
@@ -108,6 +113,7 @@ export class GameSimulation {
   private prevReleaseInWindow = false;
   private recoveryUrgency = 0;
   private ghostSampleAccum = 0;
+  private starsSinceSiphon = 0;
   private callbacks: SimulationCallbacks;
 
   constructor(arena: ArenaDefinition, callbacks: SimulationCallbacks = {}) {
@@ -115,7 +121,15 @@ export class GameSimulation {
     this.loadArena(arena);
   }
 
-  public loadArena(arena: ArenaDefinition): void {
+  public setEndlessMode(enabled: boolean): void {
+    this.endlessMode = enabled;
+  }
+
+  public setRunModifiers(mods: RunModifiers): void {
+    this.modifiers = { ...mods };
+  }
+
+  public loadArena(arena: ArenaDefinition, options?: { carryShield?: number }): void {
     this.arena = arena;
     this.hubs = arena.hubs.map((h) => ({ ...h, pos: { ...h.pos }, charge: 0, pulseAnim: 0 }));
     this.walls = arena.walls.map((w) => ({ ...w, a: { ...w.a }, b: { ...w.b } }));
@@ -172,22 +186,29 @@ export class GameSimulation {
     this.recoveryUrgency = 0;
     this.recordedGhost = [];
     this.ghostSampleAccum = 0;
+    this.starsSinceSiphon = 0;
+    this.aegisChargesLeft = this.modifiers.aegisChargesPerSector;
     if (this.arena && this.arena.id !== arena.id) {
       this.activeGhost = null;
     }
+
+    const maxShield = 100 + this.modifiers.maxShieldBonus;
+    const startShield =
+      options?.carryShield !== undefined ? clamp(options.carryShield, 1, maxShield) : maxShield;
+    const startMagnetSec = Math.max(0, this.modifiers.startSectorMagnetSec);
 
     this.drone = {
       pos: { ...arena.spawn },
       vel: { x: 0, y: 0 },
       radius: 11,
-      shield: 100,
-      maxShield: 100,
+      shield: startShield,
+      maxShield,
       invulnTimer: 0,
       surgeTimer: 0,
-      magnetTimer: 0,
-      magnetMaxDuration: 8,
+      magnetTimer: startMagnetSec,
+      magnetMaxDuration: Math.max(8, startMagnetSec),
       pulseCooldown: 0,
-      pulseMaxCooldown: 1.15,
+      pulseMaxCooldown: Math.max(0.35, 1.15 * this.modifiers.pulseCooldownMult),
       tether: null,
       railRide: null,
       railCooldown: 0,
@@ -456,7 +477,7 @@ export class GameSimulation {
 
     for (const hub of this.hubs) {
       const d = dist(this.drone.pos, hub.pos);
-      const effectiveRange = Math.max(hub.latchRadius, this.tuning.latchRange);
+      const effectiveRange = Math.max(hub.latchRadius, this.tuning.latchRange) + this.modifiers.latchRangeBonus;
       if (d <= effectiveRange && d < bestDist) {
         bestDist = d;
         bestId = hub.id;
@@ -502,7 +523,8 @@ export class GameSimulation {
     const angularDir: 1 | -1 = c >= 0 ? 1 : -1;
 
     // Ensure healthy orbital speed on latch
-    const currentSpeed = clamp(len(this.drone.vel), this.tuning.minSpeed * 1.1, this.tuning.surgeSpeed);
+    const surgeCap = this.tuning.surgeSpeed + this.modifiers.surgeSpeedBonus;
+    const currentSpeed = clamp(len(this.drone.vel), this.tuning.minSpeed * 1.1, surgeCap);
     const tangent = {
       x: -Math.sin(angle) * angularDir,
       y: Math.cos(angle) * angularDir,
@@ -536,18 +558,19 @@ export class GameSimulation {
       return;
     }
 
+    const surgeCap = this.tuning.surgeSpeed + this.modifiers.surgeSpeedBonus;
     let storedSpeed = tether.storedSpeed;
     tether.reeling = secondaryHeld;
 
     if (hub.type === 'elastic') {
       // Elastic hub: stores kinetic energy while keeping the consistent item orbit radius unless reeling in
       tether.elasticStretch = clamp(tether.elasticStretch + dt * 1.6, 0, 1);
-      storedSpeed = Math.min(this.tuning.surgeSpeed * 0.96, storedSpeed + 310 * dt);
+      storedSpeed = Math.min(surgeCap * 0.96, storedSpeed + 310 * dt);
       if (secondaryHeld) {
         const prevR = tether.radius;
         tether.radius = Math.max(this.tuning.minOrbitRadius, tether.radius - this.tuning.reelRate * dt);
         const shrunk = prevR - tether.radius;
-        storedSpeed = Math.min(this.tuning.surgeSpeed * 0.96, storedSpeed + shrunk * 1.8);
+        storedSpeed = Math.min(surgeCap * 0.96, storedSpeed + shrunk * 1.8);
       } else {
         tether.radius = lerp(tether.radius, tether.targetRadius, 1 - Math.exp(-9.0 * dt));
       }
@@ -558,7 +581,7 @@ export class GameSimulation {
         tether.radius = Math.max(this.tuning.minOrbitRadius, tether.radius - this.tuning.reelRate * dt);
         const shrunk = prevR - tether.radius;
         storedSpeed += shrunk * 2.4 + this.tuning.reelAccel * dt;
-        storedSpeed = Math.min(this.tuning.surgeSpeed * 0.95, storedSpeed);
+        storedSpeed = Math.min(surgeCap * 0.95, storedSpeed);
         if (Math.random() < 0.35) {
           this.spawnBurst(this.drone.pos, 1, '#ffd166', 90);
         }
@@ -567,7 +590,7 @@ export class GameSimulation {
         tether.radius = lerp(tether.radius, tether.targetRadius, 1 - Math.exp(-9.5 * dt));
         // Gentle orbital momentum sustenance
         const targetCruise = Math.max(storedSpeed, this.tuning.minSpeed * 1.35);
-        storedSpeed = lerp(storedSpeed, Math.min(targetCruise, this.tuning.maxSpeed), dt * 1.2);
+        storedSpeed = lerp(storedSpeed, Math.min(targetCruise, this.tuning.maxSpeed * this.modifiers.cruiseSpeedMult), dt * 1.2);
       }
     }
 
@@ -588,21 +611,22 @@ export class GameSimulation {
       this.spawnRing(this.drone.pos, 46, '#ffd166', 0.2);
     }
 
-    // Capacitor Hub: 1 full orbit (2*PI) discharges EMP & grants instant surge!
+    // Capacitor Hub: 1 full orbit discharges EMP & grants instant surge!
     if (hub.type === 'capacitor') {
-      hub.charge = clamp(tether.orbitAccumRad / (Math.PI * 1.85), 0, 1);
+      const chargeReq = (Math.PI * 1.85) / Math.max(0.25, this.modifiers.capacitorChargeMult);
+      hub.charge = clamp(tether.orbitAccumRad / chargeReq, 0, 1);
       if (hub.charge >= 1) {
         hub.charge = 0;
         tether.orbitAccumRad = 0;
         this.drone.surgeTimer = Math.max(this.drone.surgeTimer, 1.35);
-        this.drone.shield = Math.min(this.drone.maxShield, this.drone.shield + 15);
-        tether.storedSpeed = this.tuning.surgeSpeed;
+        this.drone.shield = Math.min(this.drone.maxShield, this.drone.shield + 15 + this.modifiers.capacitorShieldBonus);
+        tether.storedSpeed = surgeCap;
         this.camera.shake = Math.max(this.camera.shake, 9);
         this.hitStopTimer = 0.03;
         this.spawnRing(hub.pos, 320, '#ffd166', 0.42);
         this.spawnBurst(hub.pos, 26, '#ffd166', 380);
         this.spawnText(hub.pos, 'CAPACITOR OVERCHARGE!', '#ffd166', 1.15);
-        this.score += 150;
+        this.score += Math.round((150 + this.modifiers.capacitorScoreBonus) * this.modifiers.scoreMult);
         this.vacuumShards(hub.pos, 340);
         this.callbacks.onCapacitorBurst?.();
       }
@@ -625,12 +649,14 @@ export class GameSimulation {
     const hub = this.hubs.find((h) => h.id === tether.hubId);
     const isApex = tether.apexReady || (hub?.type === 'elastic' && tether.elasticStretch > 0.35);
 
+    const surgeCap = this.tuning.surgeSpeed + this.modifiers.surgeSpeedBonus;
     let speed = tether.storedSpeed;
     const dir = normalize(this.drone.vel);
 
     if (isApex) {
-      const mult = hub?.type === 'elastic' ? this.tuning.apexBoostMult * 1.12 : this.tuning.apexBoostMult;
-      speed = clamp(speed * mult, this.tuning.launchSpeed * 1.25, this.tuning.surgeSpeed);
+      const baseMult = this.tuning.apexBoostMult + this.modifiers.apexBoostBonus;
+      const mult = hub?.type === 'elastic' ? baseMult * 1.12 : baseMult;
+      speed = clamp(speed * mult, this.tuning.launchSpeed * 1.25, surgeCap);
       this.drone.surgeTimer = Math.max(this.drone.surgeTimer, 0.95);
       this.camera.shake = Math.max(this.camera.shake, 5.5);
       this.spawnRing(this.drone.pos, 72, '#ffd166', 0.25);
@@ -642,7 +668,7 @@ export class GameSimulation {
         0.95
       );
     } else {
-      speed = clamp(speed, this.tuning.minSpeed, this.tuning.maxSpeed);
+      speed = clamp(speed, this.tuning.minSpeed, this.tuning.maxSpeed * this.modifiers.cruiseSpeedMult);
     }
 
     this.drone.vel = scale(dir, speed);
@@ -654,15 +680,20 @@ export class GameSimulation {
     this.drone.pulseCooldown = this.drone.pulseMaxCooldown;
     const speed = len(this.drone.vel);
     const dir = normalize(this.drone.vel);
+    const pulseRadius = 240 + this.modifiers.pulseRadiusBonus;
 
     // Stabilize low speed or grant micro-kick in flight direction
-    const boosted = clamp(Math.max(speed + 130, this.tuning.launchSpeed), this.tuning.minSpeed, this.tuning.maxSpeed);
+    const boosted = clamp(
+      Math.max(speed + 130, this.tuning.launchSpeed),
+      this.tuning.minSpeed,
+      this.tuning.maxSpeed * this.modifiers.cruiseSpeedMult
+    );
     this.drone.vel = scale(dir, boosted);
 
-    this.spawnRing(this.drone.pos, 230, '#38e8ff', 0.32);
+    this.spawnRing(this.drone.pos, pulseRadius, '#38e8ff', 0.32);
     this.spawnBurst(this.drone.pos, 14, '#38e8ff', 240);
     this.camera.shake = Math.max(this.camera.shake, 3.5);
-    this.vacuumShards(this.drone.pos, 240);
+    this.vacuumShards(this.drone.pos, pulseRadius);
     this.callbacks.onPulse?.();
   }
 
@@ -681,7 +712,10 @@ export class GameSimulation {
     const dir = normalize(this.drone.vel);
 
     // Smoothly bleed excess surge velocity back toward maxSpeed once surge ends
-    const upperCap = this.drone.surgeTimer > 0 ? this.tuning.surgeSpeed : this.tuning.maxSpeed;
+    const upperCap =
+      this.drone.surgeTimer > 0
+        ? this.tuning.surgeSpeed + this.modifiers.surgeSpeedBonus
+        : this.tuning.maxSpeed * this.modifiers.cruiseSpeedMult;
     if (speed > upperCap) {
       speed = lerp(speed, upperCap, dt * 2.8);
     } else if (speed < this.tuning.minSpeed) {
@@ -764,7 +798,8 @@ export class GameSimulation {
     }
 
     ride.overclocked = secondaryHeld;
-    const targetSpeed = secondaryHeld ? rail.boostSpeed * 1.28 : rail.boostSpeed;
+    const baseRailSpeed = rail.boostSpeed * this.modifiers.railSpeedMult;
+    const targetSpeed = secondaryHeld ? baseRailSpeed * 1.28 : baseRailSpeed;
 
     if (ride.speed < targetSpeed) {
       const accel = secondaryHeld ? 980 : 700;
@@ -774,12 +809,17 @@ export class GameSimulation {
     }
 
     if (secondaryHeld) {
-      this.vacuumShards(this.drone.pos, 170);
+      this.vacuumShards(this.drone.pos, Math.max(170, this.modifiers.railPassiveVacuumRadius + 30));
       if (Math.random() < 0.65) {
         this.spawnBurst(this.drone.pos, 2, '#ffd166', 185);
       }
-    } else if (Math.random() < 0.25) {
-      this.spawnBurst(this.drone.pos, 1, rail.color ?? '#38e8ff', 130);
+    } else {
+      if (this.modifiers.railPassiveVacuumRadius > 0) {
+        this.vacuumShards(this.drone.pos, this.modifiers.railPassiveVacuumRadius);
+      }
+      if (Math.random() < 0.25) {
+        this.spawnBurst(this.drone.pos, 1, rail.color ?? '#38e8ff', 130);
+      }
     }
 
     let remaining = ride.speed * dt;
@@ -811,16 +851,17 @@ export class GameSimulation {
       const lastIdx = rail.points.length - 1;
       const exitDir = normalize(sub(rail.points[lastIdx], rail.points[lastIdx - 1]));
       const wasOverclocked = ride.overclocked;
-      const exitBase = wasOverclocked ? rail.boostSpeed * 1.28 : rail.boostSpeed;
+      const exitBase = wasOverclocked ? baseRailSpeed * 1.28 : baseRailSpeed;
+      const surgeCap = this.tuning.surgeSpeed + this.modifiers.surgeSpeedBonus;
       const exitSpeed = clamp(
         Math.max(ride.speed, exitBase),
         this.tuning.launchSpeed * 1.2,
-        this.tuning.surgeSpeed
+        surgeCap
       );
 
       this.drone.pos = add(rail.points[lastIdx], scale(exitDir, remaining));
       this.drone.vel = scale(exitDir, exitSpeed);
-      this.drone.surgeTimer = Math.max(this.drone.surgeTimer, 1.1);
+      this.drone.surgeTimer = Math.max(this.drone.surgeTimer, 1.1 + this.modifiers.railSurgeBonusSec);
       this.drone.railCooldown = 0.25;
       this.drone.railRide = null;
 
@@ -851,6 +892,7 @@ export class GameSimulation {
   }
 
   private resolveBoostRings(): void {
+    const surgeCap = this.tuning.surgeSpeed + this.modifiers.surgeSpeedBonus;
     for (const ring of this.boostRings) {
       if (ring.cooldown > 0) continue;
       const triggerDist = ring.radius + this.drone.radius;
@@ -871,15 +913,15 @@ export class GameSimulation {
           const boostedSpeed = clamp(
             Math.max(len(this.drone.vel) * 1.12, ring.boostSpeed),
             this.tuning.launchSpeed * 1.2,
-            this.tuning.surgeSpeed
+            surgeCap
           );
           this.drone.vel = scale(blendedDir, boostedSpeed);
         }
 
         this.drone.surgeTimer = Math.max(this.drone.surgeTimer, 0.85);
         this.timeSinceProgress = 0;
-        this.comboTimer += 2.0;
-        this.score += 100;
+        this.comboTimer += 2.0 + this.modifiers.comboTimerBonusSec * 0.5;
+        this.score += Math.round(100 * this.modifiers.scoreMult);
         this.camera.shake = Math.max(this.camera.shake, 5.5);
         this.spawnRing(ring.pos, ring.radius * 3.1, '#38e8ff', 0.36);
         this.spawnRing(ring.pos, ring.radius * 2.1, '#ffd166', 0.26);
@@ -944,11 +986,15 @@ export class GameSimulation {
     p.destroyed = true;
     p.hitFlash = 1;
     this.timeSinceProgress = 0;
-    this.score += 200;
+    const pts = Math.round((200 + this.modifiers.prismScoreBonus) * this.modifiers.scoreMult);
+    this.score += pts;
     this.combo += 2;
     if (this.combo > this.maxCombo) this.maxCombo = this.combo;
-    this.comboTimer = Math.max(this.comboTimer, 2.8);
-    this.drone.shield = Math.min(this.drone.maxShield, this.drone.shield + 10);
+    this.comboTimer = Math.max(this.comboTimer, 2.8 + this.modifiers.comboTimerBonusSec);
+    if (this.modifiers.prismSurgeSec > 0) {
+      this.drone.surgeTimer = Math.max(this.drone.surgeTimer, this.modifiers.prismSurgeSec);
+    }
+    this.drone.shield = Math.min(this.drone.maxShield, this.drone.shield + 10 + this.modifiers.prismShieldBonus);
     this.hitStopTimer = Math.max(this.hitStopTimer, 0.028);
     this.camera.shake = Math.max(this.camera.shake, 7.5);
 
@@ -959,7 +1005,7 @@ export class GameSimulation {
     this.spawnBurst(p.pos, 14, '#38e8ff', 280);
     this.spawnText(
       { x: p.pos.x, y: p.pos.y - p.radius - 12 },
-      sliced ? 'TETHER SLICE! +200' : 'PRISM SMASH! +200',
+      sliced ? `TETHER SLICE! +${pts}` : `PRISM SMASH! +${pts}`,
       color,
       1.1
     );
@@ -967,6 +1013,7 @@ export class GameSimulation {
   }
 
   private resolveBumpers(): void {
+    const surgeCap = this.tuning.surgeSpeed + this.modifiers.surgeSpeedBonus;
     for (const b of this.bumpers) {
       const dx = this.drone.pos.x - b.pos.x;
       const dy = this.drone.pos.y - b.pos.y;
@@ -988,11 +1035,11 @@ export class GameSimulation {
         const speed = len(this.drone.vel);
         const reflected = reflect(this.drone.vel, { x: nx, y: ny });
         const outDir = normalize(add(reflected, scale({ x: nx, y: ny }, speed * 0.35)));
-        const newSpeed = clamp(speed + this.tuning.bumperKick, this.tuning.launchSpeed, this.tuning.surgeSpeed);
+        const newSpeed = clamp(speed + this.tuning.bumperKick, this.tuning.launchSpeed, surgeCap);
 
         this.drone.vel = scale(outDir, newSpeed);
         b.hitFlash = 1;
-        this.score += 50;
+        this.score += Math.round(50 * this.modifiers.scoreMult);
         this.hitStopTimer = 0.022;
         this.camera.shake = Math.max(this.camera.shake, 6);
         this.spawnRing(b.pos, b.radius + 54, '#ff3cac', 0.25);
@@ -1003,6 +1050,7 @@ export class GameSimulation {
   }
 
   private resolveWalls(): void {
+    const surgeCap = this.tuning.surgeSpeed + this.modifiers.surgeSpeedBonus;
     for (const w of this.walls) {
       const cp = closestPointOnSegment(this.drone.pos, w.a, w.b);
       const r = this.drone.radius;
@@ -1019,7 +1067,7 @@ export class GameSimulation {
         const vn = dot(this.drone.vel, { x: nx, y: ny });
         if (vn < 0) {
           const bounced = reflect(this.drone.vel, { x: nx, y: ny });
-          const speed = clamp(len(bounced) * (w.kind === 'safe' ? 1.02 : 0.92), this.tuning.minSpeed, this.tuning.surgeSpeed);
+          const speed = clamp(len(bounced) * (w.kind === 'safe' ? 1.02 : 0.92), this.tuning.minSpeed, surgeCap);
           this.drone.vel = scale(normalize(bounced), speed);
         }
 
@@ -1053,6 +1101,27 @@ export class GameSimulation {
     this.spawnBurst(hitPoint, 22, '#ff3b5c', 340);
 
     if (this.drone.shield <= 0) {
+      if (this.aegisChargesLeft > 0) {
+        this.aegisChargesLeft -= 1;
+        this.drone.shield = Math.min(this.drone.maxShield, 40);
+        this.drone.invulnTimer = 1.8;
+        this.spawnRing(this.drone.pos, 220, '#ffd93d', 0.45);
+        this.spawnBurst(this.drone.pos, 32, '#ffd93d', 420);
+        this.spawnText(this.drone.pos, 'CLAY AEGIS!', '#ffd93d', 1.25);
+        this.callbacks.onAegisSave?.();
+        return;
+      }
+
+      if (this.endlessMode) {
+        this.drone.alive = false;
+        this.status = 'gameover';
+        this.spawnRing(this.drone.pos, 180, '#ff3b5c', 0.45);
+        this.spawnBurst(this.drone.pos, 40, '#ff3b5c', 480);
+        this.spawnText(this.drone.pos, 'RUN ENDED', '#ff3b5c', 1.25);
+        this.callbacks.onDeath?.();
+        return;
+      }
+
       this.drone.alive = false;
       this.status = 'respawning';
       this.respawnTimer = 0.42;
@@ -1067,7 +1136,7 @@ export class GameSimulation {
   }
 
   public getEffectiveMagnetRange(): number {
-    return this.drone.magnetTimer > 0 ? 320 : 0;
+    return this.drone.magnetTimer > 0 ? 320 + this.modifiers.magnetRangeBonus : 0;
   }
 
   private collectMagnets(): void {
@@ -1076,11 +1145,12 @@ export class GameSimulation {
       if (dist(this.drone.pos, m.pos) <= this.drone.radius + m.radius + 14) {
         m.collected = true;
         this.timeSinceProgress = 0;
-        this.drone.magnetTimer = Math.max(this.drone.magnetTimer, m.durationSec);
-        this.drone.magnetMaxDuration = Math.max(this.drone.magnetMaxDuration, m.durationSec);
-        this.score += 75;
+        const dur = m.durationSec + this.modifiers.magnetDurationBonusSec;
+        this.drone.magnetTimer = Math.max(this.drone.magnetTimer, dur);
+        this.drone.magnetMaxDuration = Math.max(this.drone.magnetMaxDuration, dur);
+        this.score += Math.round(75 * this.modifiers.scoreMult);
         this.camera.shake = Math.max(this.camera.shake, 4.5);
-        this.spawnRing(m.pos, 320, '#ff3cac', 0.42);
+        this.spawnRing(m.pos, 320 + this.modifiers.magnetRangeBonus, '#ff3cac', 0.42);
         this.spawnRing(m.pos, 160, '#ffd93d', 0.28);
         this.spawnBurst(m.pos, 20, '#ff3cac', 320);
         this.spawnText(
@@ -1098,6 +1168,7 @@ export class GameSimulation {
     const magnetRange = this.getEffectiveMagnetRange();
     const pickupDist = this.drone.radius + 26;
     const droneSpeed = len(this.drone.vel);
+    const normBase = Math.max(320, 320 + this.modifiers.magnetRangeBonus);
 
     for (const s of this.shards) {
       if (s.collected) continue;
@@ -1112,7 +1183,7 @@ export class GameSimulation {
       }
       if (s.magnetized) {
         // Accelerate strongly as the star closes in so even at surge speed it always reaches the plane
-        const closeness = 1 - clamp(d / 320, 0, 1);
+        const closeness = 1 - clamp(d / normBase, 0, 1);
         const accel = 1800 + closeness * 2400;
         const minChaseSpeed = droneSpeed + 420 + closeness * 680;
         s.magnetSpeed = Math.max((s.magnetSpeed ?? 780) + accel * dt, minChaseSpeed);
@@ -1133,11 +1204,20 @@ export class GameSimulation {
     this.timeSinceProgress = 0;
     this.combo += 1;
     if (this.combo > this.maxCombo) this.maxCombo = this.combo;
-    this.comboTimer = Math.max(this.comboTimer, 2.6);
+    this.comboTimer = Math.max(this.comboTimer, 2.6 + this.modifiers.comboTimerBonusSec);
 
     const mult = 1 + Math.floor(this.combo / 5) * 0.5;
-    const pts = Math.round(s.value * mult);
+    const pts = Math.round(s.value * mult * this.modifiers.scoreMult);
     this.score += pts;
+
+    if (this.modifiers.starSiphonInterval > 0) {
+      this.starsSinceSiphon += 1;
+      if (this.starsSinceSiphon >= this.modifiers.starSiphonInterval) {
+        this.starsSinceSiphon = 0;
+        this.drone.shield = Math.min(this.drone.maxShield, this.drone.shield + 10);
+        this.spawnText(this.drone.pos, '+10 SHIELD', '#7dffb3', 1.0);
+      }
+    }
 
     this.spawnBurst(s.pos, 8, s.color, 180);
     if (this.combo > 0 && this.combo % 5 === 0) {
@@ -1567,8 +1647,8 @@ export class GameSimulation {
 
     const signedErr = wrapAngle(bestExit.releaseAngle - tether.angle);
     const forwardRad = wrapPositiveAngle((bestExit.releaseAngle - tether.angle) * tether.angularDir);
-    const windowRad = (15 * Math.PI) / 180;
-    const approachRad = (75 * Math.PI) / 180;
+    const windowRad = ((15 + this.modifiers.releaseWindowBonusDeg) * Math.PI) / 180;
+    const approachRad = ((75 + this.modifiers.releaseWindowBonusDeg) * Math.PI) / 180;
     const inWindow = Math.abs(signedErr) <= windowRad;
     const readiness = inWindow
       ? 1

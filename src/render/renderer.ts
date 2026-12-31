@@ -880,7 +880,8 @@ export class GameRenderer {
       const isAttached = sim.drone.tether?.hubId === hub.id;
       const isNearest = sim.nearestHubId === hub.id && !sim.drone.tether;
       const color = this.hubColor(hub, theme);
-      const effectiveRange = Math.max(hub.latchRadius, sim.tuning.latchRange);
+      const effectiveRange =
+        Math.max(hub.latchRadius, sim.tuning.latchRange) + sim.modifiers.latchRangeBonus;
 
       ctx.save();
       ctx.translate(hub.pos.x, hub.pos.y);
@@ -1070,7 +1071,7 @@ export class GameRenderer {
     const isNow = rg.inWindow && !rg.finishHubStarsFirst;
     const pulse = 0.5 + 0.5 * Math.sin(sim.simTime * (isNow ? 16 : 6.5));
     const accent = isNow ? '#7dffb3' : rg.finishHubStarsFirst ? '#ffd93d' : '#56f0b0';
-    const halfWin = (15 * Math.PI) / 180;
+    const halfWin = ((15 + sim.modifiers.releaseWindowBonusDeg) * Math.PI) / 180;
 
     ctx.save();
 
